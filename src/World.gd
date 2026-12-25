@@ -9,6 +9,9 @@ var signals := []               # {s, red, green}
 var draw_far := 420.0
 var draw_sleeper := 170.0
 var draw_stone := 42.0
+var night_mats := []             # {mat, color, energy}: menyala saat malam
+var night_nodes := []            # hanya terlihat saat malam
+var _pool_mat: SpatialMaterial
 
 func build(t, m) -> void:
 	track = t
@@ -175,6 +178,51 @@ func update_visibility(p: Vector3) -> void:
 		c.sleepers.visible = d < draw_sleeper
 		c.stones.visible = d < draw_stone
 
+# ---------------------------------------------------------------- lampu malam
+func _glow(color: Color, base: Color, energy: float) -> SpatialMaterial:
+	var m := _flat(base, 0.4)
+	m.emission_enabled = true
+	m.emission = color
+	m.emission_energy = 0.0
+	night_mats.append({"mat": m, "energy": energy})
+	return m
+
+# genangan cahaya di lantai (jauh lebih ringan daripada lampu asli)
+func _pool(parent: Node, pos: Vector3, size: Vector2) -> void:
+	if not _pool_mat:
+		var img := Image.new()
+		img.create(64, 64, true, Image.FORMAT_RGBA8)
+		img.lock()
+		for y in 64:
+			for x in 64:
+				var d := Vector2(x - 31.5, y - 31.5).length() / 32.0
+				img.set_pixel(x, y, Color(1, 1, 1, pow(clamp(1.0 - d, 0.0, 1.0), 1.6)))
+		img.unlock()
+		var tex := ImageTexture.new()
+		tex.create_from_image(img)
+		_pool_mat = SpatialMaterial.new()
+		_pool_mat.flags_unshaded = true
+		_pool_mat.flags_transparent = true
+		_pool_mat.params_blend_mode = SpatialMaterial.BLEND_MODE_ADD
+		_pool_mat.albedo_texture = tex
+		_pool_mat.albedo_color = Color(1.0, 0.78, 0.45, 0.32)
+	var mi := MeshInstance.new()
+	var pm := PlaneMesh.new()
+	pm.size = size
+	mi.mesh = pm
+	mi.material_override = _pool_mat
+	mi.translation = pos
+	mi.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	parent.add_child(mi)
+	night_nodes.append(mi)
+
+func set_night(n: float) -> void:
+	for e in night_mats:
+		e.mat.emission_energy = e.energy * n
+	for node in night_nodes:
+		node.visible = n > 0.2
+
 # ---------------------------------------------------------------- lingkungan
 func _flat(color: Color, rough := 0.95, metal := 0.0) -> SpatialMaterial:
 	var m := SpatialMaterial.new()
@@ -219,6 +267,7 @@ func _ground() -> void:
 	pm.subdivide_depth = 7
 	plane.mesh = pm
 	plane.material_override = m
+	plane.layers = 2            # lampu kecil (kabin, stasiun, gerbong) tidak perlu menggambar ulang tanah
 	plane.translation = track.pos(track.length * 0.37) * Vector3(1, 0, 1) + Vector3(0, -0.03, 0)
 	add_child(plane)
 
@@ -270,7 +319,8 @@ func _station(st: Dictionary) -> void:
 	var steel := _flat(Color(0.2, 0.24, 0.3), 0.5, 0.4)
 	var roof := _flat(Color(0.55, 0.16, 0.1), 0.7)
 	var wall := _flat(Color(0.85, 0.8, 0.68))
-	var glass := _flat(Color(0.08, 0.12, 0.16), 0.15, 0.3)
+	var glass := _glow(Color(1.0, 0.76, 0.42), Color(0.08, 0.12, 0.16), 1.1)
+	var bulb := _glow(Color(1.0, 0.86, 0.6), Color(0.75, 0.72, 0.65), 2.2)
 	# peron sepanjang rangkaian: dari depan lok (+8) sampai gerbong terakhir (-52)
 	var zc := 22.0
 	box(root, Vector3(4.0, 1.0, 66.0), Vector3(-3.75, 0.5, zc), concrete)
@@ -279,8 +329,24 @@ func _station(st: Dictionary) -> void:
 		var z = zc - 28.0 + i * 7.0
 		box(root, Vector3(0.18, 3.0, 0.18), Vector3(-4.3, 2.5, z), steel)
 		box(root, Vector3(0.9, 0.45, 2.0), Vector3(-5.2, 1.25, z + 2.5), _flat(Color(0.35, 0.22, 0.12)))
+	for i in 9:
+		var z = zc - 28.0 + i * 7.0
+		box(root, Vector3(0.5, 0.08, 0.9), Vector3(-3.9, 3.98, z), bulb)
+		_pool(root, Vector3(-3.6, 1.03, z), Vector2(4.6, 6.5))
+	for z in [2.0, 26.0]:                # lampu nyata sedikit saja, hanya malam
+		var lamp := OmniLight.new()
+		lamp.translation = Vector3(-3.0, 3.5, z)
+		lamp.omni_range = 13.0
+		lamp.light_cull_mask = 1
+		lamp.light_color = Color(1.0, 0.82, 0.55)
+		lamp.light_energy = 1.3
+		lamp.visible = false
+		root.add_child(lamp)
+		night_nodes.append(lamp)
 	var rf := box(root, Vector3(4.6, 0.14, 62.0), Vector3(-4.0, 4.1, zc), roof)
 	rf.rotation.z = -0.08
+	var ceil_ := box(root, Vector3(4.5, 0.03, 61.8), Vector3(-4.0, 4.015, zc), _flat(Color(0.62, 0.6, 0.55)))
+	ceil_.rotation.z = -0.08
 	box(root, Vector3(5.0, 4.2, 16.0), Vector3(-8.5, 2.1, zc), wall)
 	box(root, Vector3(5.8, 0.3, 17.0), Vector3(-8.5, 4.35, zc), roof)
 	for i in 5:
@@ -394,6 +460,7 @@ func _scenery() -> void:
 
 	var walls := [_flat(Color(0.82, 0.74, 0.6)), _flat(Color(0.6, 0.72, 0.75)), _flat(Color(0.85, 0.85, 0.8))]
 	var roofs := [_flat(Color(0.5, 0.18, 0.1)), _flat(Color(0.3, 0.3, 0.33))]
+	var window := _glow(Color(1.0, 0.72, 0.36), Color(0.16, 0.18, 0.22), 1.3)
 	var placed := 0
 	var guard := 0
 	while placed < 26 and guard < 400:
@@ -415,7 +482,8 @@ func _scenery() -> void:
 		r.translation = Vector3(0, 3.9, 0)
 		h.add_child(r)
 		box(h, Vector3(1.0, 2.0, 0.06), Vector3(-1.0, 1.0, 3.02), roofs[1])
-		box(h, Vector3(1.4, 1.0, 0.06), Vector3(1.2, 1.7, 3.02), roofs[1])
+		box(h, Vector3(1.4, 1.0, 0.06), Vector3(1.2, 1.7, 3.02), window)
+		box(h, Vector3(0.06, 1.0, 1.4), Vector3(2.52, 1.7, -0.8), window)
 		placed += 1
 
 func _clear(pts: Array, p: Vector2, d: float) -> bool:

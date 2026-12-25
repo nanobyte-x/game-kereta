@@ -18,7 +18,7 @@ Ini APK uji coba (debug), bukan untuk Play Store.
 
 Bila alarm berbunyi tekan **WASPADA**. Menerobos sinyal merah atau jauh melebihi batas kecepatan memicu rem darurat.
 
-Tombol lain: **KAMERA** (kabin, luar, samping), **WAKTU** (siang, senja, malam), **GRAFIS** (ringan, sedang, tinggi).
+Tombol lain: **KAMERA** (kabin, luar, samping, pintu), **WAKTU** (siang, senja, malam), **GRAFIS** (ringan, sedang, tinggi).
 
 ## Struktur
 | Berkas | Isi |

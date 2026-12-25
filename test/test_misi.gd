@@ -91,6 +91,17 @@ func _idle(_d: float) -> bool:
 	tap("engine")
 	tick(4.0)
 	check(s.engine == 2, "tombol MESIN")
+	# animasi pintu: 4 daun sisi peron (2 gerbong), lok tidak ikut
+	check(m.train.doors.size() == 4, "4 daun pintu terpasang (%d)" % m.train.doors.size())
+	m.train.update_doors(true, 5.0)
+	var open_ok := true
+	for dr in m.train.doors:
+		open_ok = open_ok and abs(dr.node.rotation.y - dr.angle) < 0.01
+	check(open_ok, "pintu berputar terbuka")
+	m.train.update_doors(false, 0.5)
+	check(m.train.door_t > 0.3 and m.train.door_t < 0.9, "menutup bertahap, bukan langsung")
+	m.train.update_doors(false, 5.0)
+	check(m.train.doors[0].node.rotation.y == 0.0, "pintu tertutup rapat")
 	board()
 	lever("reverser", 0)
 	check(s.reverser == 1, "tuas reverser")

@@ -8,6 +8,9 @@ var levers := {}           # nama -> node
 var needles := []          # {node, key, max, value}
 var lamps := {}            # nama -> material
 var cab_light: OmniLight
+var fill: OmniLight
+var meter_mat: SpatialMaterial
+var night := 0.0
 var screen_vp: Viewport
 var screen: Control
 var _blink := 0.0
@@ -39,9 +42,12 @@ func build(s, m, font_path: String) -> void:
 	mats = m
 	model = (load("res://assets/models/ruang_masinis.glb") as PackedScene).instance()
 	add_child(model)
-	var own: Dictionary = mats.apply(model, ["lamp", "screen", "glass"])
+	var own: Dictionary = mats.apply(model, ["lamp", "screen", "glass", "meter"], true)
+	meter_mat = own.meter
 	lamps["ceiling"] = own.lamp
 	for n in _all(model):
+		if n is GeometryInstance:
+			n.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
 		if n.name in ["Tuas_Throttle", "Tuas_Reverser", "Tuas_Rem_Utama", "Tuas_Rem_Lok"]:
 			levers[n.name] = n
 
@@ -84,13 +90,15 @@ func build(s, m, font_path: String) -> void:
 	cab_light.translation = b2g(0, -0.2, 1.7)
 	cab_light.omni_range = 3.2
 	cab_light.light_color = Color(1.0, 0.9, 0.74)
+	cab_light.light_cull_mask = 1
 	add_child(cab_light)
-	var fill := OmniLight.new()                 # sedikit isian supaya konsol terbaca siang hari
+	fill = OmniLight.new()                 # sedikit isian supaya konsol terbaca siang hari
 	fill.name = "Isian"
 	fill.translation = b2g(0, -0.3, 1.55)
 	fill.omni_range = 2.6
 	fill.light_energy = 0.28
 	fill.light_specular = 0.0
+	fill.light_cull_mask = 1
 	add_child(fill)
 
 	# layar monitor
@@ -193,6 +201,10 @@ func update_cab(dt: float, over: bool, ready: bool) -> void:
 	cab_light.light_energy = 0.9 if sim.cab_light else 0.0
 	cab_light.visible = sim.cab_light
 	lamps.ceiling.emission_energy = 2.0 if sim.cab_light else 0.0
+	# malam: meter berlampu belakang dan isian redup kebiruan supaya konsol terbaca
+	meter_mat.emission_energy = 0.12 + (0.55 * night if on else 0.0)
+	fill.light_energy = lerp(0.28, 0.5, night)
+	fill.light_color = Color(1, 1, 1).linear_interpolate(Color(0.55, 0.68, 1.0), night)
 
 func refresh_screen() -> void:
 	screen.update()

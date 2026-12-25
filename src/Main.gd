@@ -3,7 +3,7 @@ extends Spatial
 
 const CAB_POS := Vector3(0, 1.45, -6.25)
 const EYE := Vector3(0.55, 1.35, 0.15)
-const CAMS := ["KABIN", "LUAR", "SAMPING"]
+const CAMS := ["KABIN", "LUAR", "SAMPING", "PINTU"]
 const TIMES := ["SIANG", "SENJA", "MALAM"]
 const GFX := ["RINGAN", "SEDANG", "TINGGI"]
 
@@ -113,8 +113,8 @@ func night() -> float:
 	return [0.0, 0.4, 1.0][time_idx]
 
 func _apply_time() -> void:
-	var top: Color = [Color(0.16, 0.36, 0.68), Color(0.18, 0.2, 0.38), Color(0.008, 0.012, 0.035)][time_idx]
-	var hor: Color = [Color(0.66, 0.76, 0.86), Color(0.95, 0.55, 0.3), Color(0.045, 0.06, 0.11)][time_idx]
+	var top: Color = [Color(0.16, 0.36, 0.68), Color(0.18, 0.2, 0.38), Color(0.016, 0.028, 0.075)][time_idx]
+	var hor: Color = [Color(0.66, 0.76, 0.86), Color(0.95, 0.55, 0.3), Color(0.09, 0.125, 0.21)][time_idx]
 	sky.sky_top_color = top
 	sky.sky_horizon_color = hor
 	sky.ground_horizon_color = hor
@@ -123,13 +123,15 @@ func _apply_time() -> void:
 	sky.sun_latitude = [48.0, 8.0, 40.0][time_idx]
 	sky.sun_longitude = -40.0
 	env.fog_color = hor
-	env.ambient_light_energy = [0.85, 0.6, 0.5][time_idx]
+	env.ambient_light_energy = [0.85, 0.6, 0.7][time_idx]
 	env.ambient_light_color = [Color(0.7, 0.75, 0.82), Color(0.75, 0.6, 0.55), Color(0.3, 0.38, 0.6)][time_idx]
 	env.ambient_light_sky_contribution = [1.0, 0.85, 0.15][time_idx]
 	sun.rotation_degrees = Vector3([-48.0, -13.0, -55.0][time_idx], -40, 0)
 	sun.light_color = [Color(1.0, 0.96, 0.9), Color(1.0, 0.62, 0.34), Color(0.5, 0.62, 0.95)][time_idx]
-	sun.light_energy = [1.05, 0.85, 0.28][time_idx]
+	sun.light_energy = [1.05, 0.85, 0.42][time_idx]
 	hud.info.time = TIMES[time_idx]
+	if world:
+		world.set_night(night())
 
 func _apply_gfx() -> void:
 	world.draw_far = [250.0, 380.0, 520.0][gfx_idx]
@@ -155,6 +157,10 @@ func _update_camera() -> void:
 	if cam_mode == 0:
 		var b := loco.basis * Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 		cam.global_transform = Transform(b, loco.xform(CAB_POS + EYE))
+	elif cam_mode == 3:
+		# di peron, menghadap pintu depan gerbong pertama
+		var coach: Transform = train.vehicles[1].node.global_transform
+		cam.look_at_from_position(coach.xform(Vector3(-4.1, 2.5, -6.4)), coach.xform(Vector3(-1.2, 1.9, -9.1)), Vector3.UP)
 	else:
 		var focus = loco.xform(Vector3(0, 2.2, 6.0 if cam_mode == 1 else 14.0))
 		var fwd := -loco.basis.z
@@ -183,7 +189,11 @@ func _on_pressed(id: String) -> void:
 	match id:
 		"battery": sim.toggle_battery()
 		"engine": sim.toggle_engine()
-		"doors": sim.toggle_doors()
+		"doors":
+			var was: bool = sim.doors_open
+			sim.toggle_doors()
+			if sim.doors_open != was and cam_mode == 0:
+				hud.show_message("Pintu " + ("dibuka" if sim.doors_open else "ditutup") + ". Lihat: KAMERA > PINTU")
 		"parking": sim.toggle_parking()
 		"emergency": sim.toggle_emergency()
 		"headlight": sim.cycle_headlight()
@@ -196,7 +206,7 @@ func _on_pressed(id: String) -> void:
 			sim.activity()
 		"vigil": sim.acknowledge()
 		"camera":
-			cam_mode = (cam_mode + 1) % 3
+			cam_mode = (cam_mode + 1) % CAMS.size()
 			_apply_cam()
 			hud.show_message("Kamera: " + CAMS[cam_mode])
 		"time":
@@ -366,7 +376,9 @@ func _hint() -> String:
 func _process(dt: float) -> void:
 	train.update_train(sim.distance, sim.speed if not hud.help else 0.0, dt)
 	var over: bool = sim.kmh() > track.speed_limit(sim.distance) + 5
+	train.update_doors(sim.doors_open, dt)
 	train.set_lights(sim.headlight, sim.cab_light, sim.reverser, night())
+	cab.night = night()
 	cab.update_cab(dt, over, sim.power_cut == "" and sim.battery)
 	_update_camera()
 	sfx.update_sfx(sim, dt, cam_mode == 0, over)

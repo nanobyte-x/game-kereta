@@ -91,25 +91,31 @@ func make(name: String) -> SpatialMaterial:
 			m.albedo_color = Color(0.7, 0.45, 0.05)
 	return m
 
-func shared(name: String) -> SpatialMaterial:
-	if not _cache.has(name):
-		_cache[name] = make(name)
-	return _cache[name]
+# no_shadow: kendaraan & kabin tidak menerima bayangan matahari (peta bayangan terlalu kasar
+# untuk permukaan dekat kamera dan muncul sebagai segitiga bergerigi)
+func shared(name: String, no_shadow := false) -> SpatialMaterial:
+	var key := name + ("~" if no_shadow else "")
+	if not _cache.has(key):
+		var m := make(name)
+		m.flags_do_not_receive_shadows = no_shadow
+		_cache[key] = m
+	return _cache[key]
 
 # Ganti material semua mesh di bawah node. owned: nama material yang dibuat khusus untuk node ini.
-func apply(node: Node, owned := []) -> Dictionary:
+func apply(node: Node, owned := [], vehicle := false) -> Dictionary:
 	var mine := {}
 	for n in owned:
 		mine[n] = make(n)
-	_apply(node, mine)
+		mine[n].flags_do_not_receive_shadows = vehicle
+	_apply(node, mine, vehicle)
 	return mine
 
-func _apply(node: Node, mine: Dictionary) -> void:
+func _apply(node: Node, mine: Dictionary, vehicle: bool) -> void:
 	if node is MeshInstance:
 		var mesh: Mesh = node.mesh
 		for i in mesh.get_surface_count():
 			var src := mesh.surface_get_material(i)
 			var n: String = src.resource_name if src else "matte"
-			node.set_surface_material(i, mine[n] if mine.has(n) else shared(n))
+			node.set_surface_material(i, mine[n] if mine.has(n) else shared(n, vehicle))
 	for c in node.get_children():
-		_apply(c, mine)
+		_apply(c, mine, vehicle)
