@@ -63,7 +63,7 @@ jobs:
         run: timeout 300 godot --path . -s test/test_sim.gd
 
       - name: Impor aset
-        run: timeout 600 godot --path . --editor --quit || true
+        run: timeout 240 godot --path . --editor --quit || true   # editor tidak menutup sendiri
 
       - name: Export APK
         run: |
@@ -74,6 +74,10 @@ jobs:
           n=$(unzip -l build/masinis.apk | grep -c '\.scn$')
           echo "model di dalam APK: $n"
           test "$n" -ge 7
+          # pastikan tekstur versi Android (ETC) ikut semua
+          t=$(unzip -l build/masinis.apk | grep -c '\.etc\.stex$')
+          echo "tekstur di dalam APK: $t"
+          test "$t" -ge 23
           ls -lh build/masinis.apk
 
       - uses: actions/upload-artifact@v4
