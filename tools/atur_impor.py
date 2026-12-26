@@ -16,3 +16,5 @@ for p in glob.glob("assets/karakter/*.glb.import"):
     ubah(p, {"materials/storage": 0})
 for p in glob.glob("assets/lt/*.jpg.import"):
     ubah(p, {"compress/mode": 1, "compress/lossy_quality": 0.92, "flags/repeat": 0})
+for p in glob.glob("assets/karakter/*.jpg.import"):
+    ubah(p, {"compress/mode": 1, "compress/lossy_quality": 0.92, "detect_3d": "false"})

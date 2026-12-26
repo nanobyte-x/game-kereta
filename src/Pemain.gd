@@ -62,6 +62,8 @@ func _model() -> void:
 			n.layers = aset.LAPIS_PEMAIN
 		if n is GeometryInstance:
 			n.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+		if n is MeshInstance:
+			_tekstur(n.mesh)
 		if n is AnimationPlayer:
 			anim = n
 	if anim:
@@ -70,6 +72,18 @@ func _model() -> void:
 				anim.get_animation(nm).loop = true
 		anim.playback_default_blend_time = 0.2
 		anim.play("idle")
+
+# tekstur karakter disimpan terpisah dari model (lihat tools/ringankan_karakter.py)
+func _tekstur(mesh: Mesh) -> void:
+	for i in mesh.get_surface_count():
+		var mat = mesh.surface_get_material(i)
+		if not (mat is SpatialMaterial):
+			continue
+		var bagian: String = mat.resource_name.trim_prefix("M_")
+		var alamat := "res://assets/karakter/" + bagian
+		mat.albedo_texture = load(alamat + "_Color.jpg")
+		mat.normal_enabled = true
+		mat.normal_texture = load(alamat + "_Normal.jpg")
 
 # ---------------------------------------------------------------- rangka acuan
 func mobil() -> int:
