@@ -59,8 +59,19 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOT
 
+      # editor tidak menutup sendiri, dan --quit memotong impor di tengah jalan:
+      # jalankan di latar, tunggu sampai semua hasil impor ada, baru hentikan
       - name: Impor aset
-        run: timeout 420 godot --path . --editor --quit || true   # editor tidak menutup sendiri
+        run: |
+          godot --path . --editor > "$RUNNER_TEMP/impor.log" 2>&1 &
+          pid=$!
+          for i in $(seq 1 300); do
+            python3 tools/cek_impor.py && break
+            sleep 2
+          done
+          sleep 10
+          kill $pid || true
+          python3 tools/cek_impor.py -v || { tail -50 "$RUNNER_TEMP/impor.log"; exit 1; }
 
       - name: Tes sistem lokomotif
         run: timeout 120 godot --path . -s test/test_sim.gd
