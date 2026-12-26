@@ -1,56 +1,182 @@
 extends Spatial
-# Rangkaian: lokomotif + 2 gerbong. Bogie mengikuti rel, roda berputar.
+# Rangkaian Last Train: lokomotif kabin, gerbong genset, gerbong tempat tinggal.
+# "Ruang kereta" = koordinat lurus sepanjang rangkaian (z ke belakang, pusat lok = 0).
+
+const F := 1.25                      # tinggi lantai
+const CARS := [
+	{"nama": "kabin", "luar": "lt_lok", "z": 0.0, "dalam": 2.5, "ujung": 2.64, "bogie": [2.1, -1.75]},
+	{"nama": "genset", "luar": "lt_genset", "z": 6.6, "dalam": 3.15, "ujung": 3.29, "bogie": [2.25, -2.25]},
+	{"nama": "tinggal", "luar": "lt_tinggal", "z": 14.75, "dalam": 4.1, "ujung": 4.24, "bogie": [2.85, -2.85]},
+]
+const BATAS := [2.97, 10.2]          # batas ruang antar gerbong
 
 var track
 var mats
-var vehicles := []        # {node, offset, half, bogies: [{node, off, rest, axles, radius}]}
-var loco: Spatial
-var loco_mats: Dictionary
-var coach_mats := []
+var aset
+var vehicles := []                   # {node, offset, half, radius, bogies}
+var info := []                       # data JSON tiap gerbong
+var pintu_geser := []                # {node, z (ruang kereta), buka 0..1}
+var pintu_samping := []              # {node, awal}
+var luar_mats := []
+var tuas := {}                       # nama -> node
+var jarum := []
+var lampu_ind := {}
+var layar_vp: Viewport
+var layar: Control
 var head_spot: SpotLight
 var glare: MeshInstance
 var glare_mat: SpatialMaterial
-var coach_lights := []
-var doors := []            # {node, angle}
-var door_t := 0.0         # 0 tertutup .. 1 terbuka
-var inside_view := false
+var door_t := 0.0
 var _roll := 0.0
+var _blink := 0.0
 
-func build(t, m) -> void:
+func build(t, m, a, sim, font_path: String) -> void:
 	track = t
 	mats = m
-	loco = _add("res://assets/models/lokomotif.glb", 0.0, 4.6, 0.457)
-	loco_mats = mats.apply(loco, ["lamp", "lamp_red"], true)
-	for off in [-18.4, -39.3]:
-		var c := _add("res://assets/models/gerbong_penumpang.glb", off, 6.9, 0.387)
-		coach_mats.append(mats.apply(c, ["lamp", "lamp_red", "tinted"], true))
-		var l := OmniLight.new()
-		l.translation = Vector3(0, 2.9, 0)
-		l.omni_range = 9.0
-		l.light_energy = 0.0
-		l.light_color = Color(1.0, 0.92, 0.78)
-		l.light_cull_mask = 1
-		c.add_child(l)
-		coach_lights.append(l)
-		for n in _all(c):
-			# peron selalu di kiri: hanya pintu L yang membuka
-			if n.name.begins_with("Pintu_L"):
-				var end := 1.0 if n.name.ends_with("D") else -1.0
-				doors.append({"node": n, "angle": end * PI * 0.5})
+	aset = a
+	for i in CARS.size():
+		var c: Dictionary = CARS[i]
+		var root := Spatial.new()
+		root.name = "Gerbong_" + c.nama
+		add_child(root)
+		var luar: Spatial = aset.model(c.luar)
+		root.add_child(luar)
+		luar_mats.append(mats.apply(luar, ["lamp", "lamp_red"], true))
+		var dalam: Spatial = aset.dalam(c.nama)
+		root.add_child(dalam)
+		var data: Dictionary = aset.json(c.nama)
+		info.append(data)
+		var v := {"node": root, "offset": -c.z, "half": c.ujung, "radius": 0.42, "bogies": []}
+		for n in aset.semua(luar):
+			if n.name.begins_with("Bogie_") and n.name.find("Gandar") < 0:
+				var b := {"node": n, "off": c.bogie[0] if n.name.begins_with("Bogie_Depan") else c.bogie[1], "axles": []}
+				for ch in n.get_children():
+					if ch.name.find("Gandar") >= 0:
+						b.axles.append(ch)
+				v.bogies.append(b)
+		vehicles.append(v)
+		for n in aset.semua(dalam):
+			if n.name in ["Pintu_Depan", "Pintu_Belakang"]:
+				var zz: float = c.z + (data.pintu_depan[1] if n.name == "Pintu_Depan" else data.pintu_belakang[1])
+				pintu_geser.append({"node": n, "z": zz, "buka": 0.0, "awal": n.translation})
+			elif n.name == "Pintu_Luar":
+				pintu_samping.append({"node": n})
+			elif n.name.begins_with("Tuas_"):
+				tuas[n.name] = n
+		var l := OmniLight.new()          # hanya menerangi karakter (interior sudah di-bake)
+		l.translation = Vector3(0, F + 2.0, 0)
+		l.omni_range = c.dalam + 1.6
+		l.light_color = Color(1.0, 0.86, 0.66)
+		l.light_energy = 0.75
+		l.light_specular = 0.2
+		l.light_cull_mask = aset.LAPIS_PEMAIN
+		root.add_child(l)
+	_kabin(sim, font_path)
+	_lampu_depan()
+
+# ---------------------------------------------------------------- kabin
+func _kabin(sim, font_path: String) -> void:
+	var data: Dictionary = info[0]
+	var kab: Spatial = vehicles[0].node
+	for j in data.jarum:
+		var piv := Spatial.new()
+		piv.translation = _v(j.pos)
+		kab.add_child(piv)
+		var arm := Spatial.new()
+		piv.add_child(arm)
+		var mi: MeshInstance = aset.kotak(Vector3(0.095, 0.008, 0.002), _polos(Color(0.95, 0.18, 0.08)))
+		mi.translation = Vector3(0.032, 0, 0.001)
+		arm.add_child(mi)
+		piv.add_child(aset.kotak(Vector3(0.022, 0.022, 0.006), _polos(Color(0.75, 0.75, 0.75))))
+		jarum.append({"node": arm, "kunci": j.kunci, "maks": j.maks, "nilai": 0.0})
+	var warna := {"mesin": Color(0.2, 1, 0.35), "pintu": Color(1, 0.7, 0.1), "parkir": Color(1, 0.2, 0.1),
+		"darurat": Color(1, 0.2, 0.1), "selip": Color(1, 0.7, 0.1)}
+	for d in data.lampu:
+		var mt := _polos(warna[d.nama].darkened(0.8))
+		var mi: MeshInstance = aset.kotak(Vector3(0.028, 0.028, 0.008), mt)
+		mi.translation = _v(d.pos)
+		kab.add_child(mi)
+		lampu_ind[d.nama] = {"mat": mt, "warna": warna[d.nama]}
+	layar_vp = Viewport.new()
+	layar_vp.size = Vector2(320, 240)
+	layar_vp.usage = Viewport.USAGE_2D
+	layar_vp.render_target_v_flip = true
+	layar_vp.render_target_update_mode = Viewport.UPDATE_ONCE
+	layar = Control.new()
+	layar.set_script(load("res://src/Screen.gd"))
+	layar.rect_size = layar_vp.size
+	layar.sim = sim
+	layar.font_path = font_path
+	layar_vp.add_child(layar)
+	add_child(layar_vp)
+	var q := MeshInstance.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(data.layar.w, data.layar.h)
+	q.mesh = qm
+	var sm := _polos(Color.white)
+	sm.albedo_texture = layar_vp.get_texture()
+	q.material_override = sm
+	q.translation = _v(data.layar.pos)
+	kab.add_child(q)
+
+func _polos(c: Color) -> SpatialMaterial:
+	var m := SpatialMaterial.new()
+	m.flags_unshaded = true
+	m.albedo_color = c
+	return m
+
+func _v(a: Array) -> Vector3:
+	return Vector3(a[0], a[1], a[2])
+
+# posisi gagang tuas di dunia, untuk sentuhan
+func knob(name: String) -> Vector3:
+	var lokal: Vector3 = {"Tuas_Throttle": Vector3(0, 0.24, 0), "Tuas_Reverser": Vector3(0, 0.16, 0),
+		"Tuas_Rem_Utama": Vector3(0, 0.24, 0), "Tuas_Rem_Lok": Vector3(0, 0.1, 0.05)}[name]
+	return tuas[name].global_transform.xform(lokal)
+
+func update_cab(sim, dt: float, over: bool) -> void:
+	_blink += dt
+	var k: float = min(1.0, dt * 9.0)
+	for j in jarum:
+		var target := 0.0
+		match j.kunci:
+			"speed": target = sim.kmh()
+			"bp": target = sim.bp
+			"mr": target = sim.mr
+		j.nilai = lerp(j.nilai, target, min(1.0, dt * 7.0))
+		j.node.rotation.z = -deg2rad(135.0 + clamp(j.nilai / j.maks, 0.0, 1.0) * 270.0) + PI * 2.0
+	var th: Spatial = tuas["Tuas_Throttle"]
+	th.rotation.x = lerp(th.rotation.x, 0.45 - sim.throttle / 8.0 * 0.9, k)
+	var rv: Spatial = tuas["Tuas_Reverser"]
+	rv.rotation.x = lerp(rv.rotation.x, -sim.reverser * 0.45, k)
+	var tb: Spatial = tuas["Tuas_Rem_Utama"]
+	tb.rotation.x = lerp(tb.rotation.x, -0.4 + sim.train_brake * 0.14, k)
+	var ib: Spatial = tuas["Tuas_Rem_Lok"]
+	ib.rotation.z = lerp(ib.rotation.z, sim.indep_brake * 0.55, k)
+	var cepat := fmod(_blink, 0.5) < 0.25
+	var keadaan := {"mesin": sim.engine == 2 or (sim.engine == 1 and cepat), "pintu": sim.doors_open,
+		"parkir": sim.parking, "darurat": sim.emergency, "selip": (sim.slip or over or sim.vigilance_alarm) and cepat}
+	for n in lampu_ind:
+		var d: Dictionary = lampu_ind[n]
+		d.mat.albedo_color = d.warna if (keadaan[n] and sim.battery) else d.warna.darkened(0.8)
+
+func refresh_screen() -> void:
+	layar.update()
+	layar_vp.render_target_update_mode = Viewport.UPDATE_ONCE
+
+# ---------------------------------------------------------------- lampu depan
+func _lampu_depan() -> void:
+	var loco: Spatial = vehicles[0].node
 	head_spot = SpotLight.new()
-	head_spot.translation = Vector3(0, 3.0, -8.35)   # di depan hidung lok, tidak bocor ke kabin
-	head_spot.rotation_degrees = Vector3(-5, 0, 0)
-	head_spot.spot_range = 140.0
+	head_spot.translation = Vector3(0, 3.45, -3.6)
+	head_spot.rotation_degrees = Vector3(-7, 0, 0)
+	head_spot.spot_range = 120.0
 	head_spot.spot_attenuation = 0.6
 	head_spot.spot_angle_attenuation = 1.6
 	head_spot.spot_angle = 30.0
 	head_spot.light_color = Color(1.0, 0.93, 0.78)
 	head_spot.light_energy = 0.0
 	loco.add_child(head_spot)
-	_glare()
-
-# silau lampu depan (terlihat dari luar)
-func _glare() -> void:
 	var img := Image.new()
 	img.create(64, 64, true, Image.FORMAT_RGBA8)
 	img.lock()
@@ -61,49 +187,46 @@ func _glare() -> void:
 	img.unlock()
 	var tex := ImageTexture.new()
 	tex.create_from_image(img, Texture.FLAG_FILTER)
-	glare_mat = SpatialMaterial.new()
-	glare_mat.flags_unshaded = true
+	glare_mat = _polos(Color(1.0, 0.9, 0.65, 0.0))
 	glare_mat.flags_transparent = true
 	glare_mat.params_blend_mode = SpatialMaterial.BLEND_MODE_ADD
 	glare_mat.params_billboard_mode = SpatialMaterial.BILLBOARD_ENABLED
 	glare_mat.albedo_texture = tex
-	glare_mat.albedo_color = Color(1.0, 0.9, 0.65, 0.0)
 	var qm := QuadMesh.new()
 	qm.size = Vector2(1.5, 1.5)
 	glare = MeshInstance.new()
 	glare.mesh = qm
 	glare.material_override = glare_mat
-	glare.translation = Vector3(0, 3.2, -8.15)
+	glare.translation = Vector3(0, 3.46, -2.86)
 	glare.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
 	loco.add_child(glare)
 
-func update_doors(open: bool, dt: float) -> void:
-	door_t = move_toward(door_t, 1.0 if open else 0.0, dt / 1.3)
-	var k := door_t * door_t * (3.0 - 2.0 * door_t)
-	for d in doors:
-		d.node.rotation.y = d.angle * k
+func set_lights(head: int, night: float, pemain_dalam: bool) -> void:
+	for i in luar_mats.size():
+		var lm: Dictionary = luar_mats[i]
+		if lm.has("lamp"):
+			lm.lamp.emission_energy = [0.0, 1.2, 3.0][head] if i == 0 else 0.3 + night
+		if lm.has("lamp_red"):
+			lm.lamp_red.emission_energy = 1.2 if (head > 0 or i == 2) else 0.2
+	head_spot.light_energy = [0.0, 2.2, 4.5][head] * (0.2 + night)
+	head_spot.visible = head > 0
+	glare_mat.albedo_color.a = [0.0, 0.45, 0.85][head] * (0.25 + 0.75 * night)
+	glare.visible = head > 0 and not pemain_dalam
 
-func _add(path: String, offset: float, half: float, radius: float) -> Spatial:
-	var root: Spatial = (load(path) as PackedScene).instance()
-	add_child(root)
-	var v := {"node": root, "offset": offset, "half": half, "radius": radius, "bogies": []}
-	for n in _all(root):
-		var nm: String = n.name
-		if nm.begins_with("Bogie_") and nm.find("Gandar") < 0:
-			var b := {"node": n, "off": half if nm.begins_with("Bogie_Depan") else -half, "axles": []}
-			for c in n.get_children():
-				if c.name.find("Gandar") >= 0:
-					b.axles.append(c)
-			v.bogies.append(b)
-	vehicles.append(v)
-	return root
+# ---------------------------------------------------------------- pintu
+func update_pintu(samping_buka: bool, pemain_z, dt: float) -> void:
+	# pintu geser antar gerbong membuka sendiri bila pemain mendekat
+	for p in pintu_geser:
+		var dekat: bool = pemain_z != null and abs(pemain_z - p.z) < 1.25
+		p.buka = move_toward(p.buka, 1.0 if dekat else 0.0, dt / 0.45)
+		var k: float = p.buka * p.buka * (3.0 - 2.0 * p.buka)
+		p.node.translation = p.awal + Vector3(0.96 * k, 0, 0)
+	door_t = move_toward(door_t, 1.0 if samping_buka else 0.0, dt / 1.3)
+	var kk := door_t * door_t * (3.0 - 2.0 * door_t)
+	for d in pintu_samping:
+		d.node.rotation.y = kk * PI * 0.55      # membuka ke arah luar
 
-func _all(n: Node) -> Array:
-	var r := [n]
-	for c in n.get_children():
-		r += _all(c)
-	return r
-
+# ---------------------------------------------------------------- gerak
 func update_train(s: float, speed: float, dt: float) -> void:
 	_roll += speed * dt
 	for v in vehicles:
@@ -122,29 +245,37 @@ func update_train(s: float, speed: float, dt: float) -> void:
 			for a in b.axles:
 				a.rotation.x = -fposmod(_roll / v.radius, TAU)
 
-func set_lights(head: int, cab_on: bool, running_dir: int, night: float) -> void:
-	loco_mats.lamp.emission_energy = [0.0, 1.2, 3.0][head]
-	loco_mats.lamp_red.emission_energy = 1.5 if (head > 0 and running_dir < 0) else (0.3 if head > 0 else 0.0)
-	head_spot.light_energy = [0.0, 2.2, 4.5][head] * (0.2 + night)
-	glare_mat.albedo_color.a = [0.0, 0.45, 0.85][head] * (0.25 + 0.75 * night)
-	glare.visible = head > 0 and not inside_view
-	head_spot.visible = head > 0
-	for cm in coach_mats:
-		cm.lamp.emission_energy = 0.25 + night * 1.2
-		cm.lamp_red.emission_energy = 1.0
-		cm.tinted.emission_enabled = night > 0.2
-		cm.tinted.emission = Color(1.0, 0.78, 0.45)
-		cm.tinted.emission_energy = night * 0.55
-	for l in coach_lights:
-		l.light_energy = night * 1.1
-		l.visible = night > 0.2
+# ---------------------------------------------------------------- ruang kereta
+func car_of(z: float) -> int:
+	if z < BATAS[0]:
+		return 0
+	return 1 if z < BATAS[1] else 2
 
-func set_cab_view(inside: bool) -> void:
-	inside_view = inside
-	# dari kabin: bogie tak terlihat, sembunyikan untuk hemat
-	for i in vehicles.size():
-		var v: Dictionary = vehicles[i]
-		for b in v.bogies:
-			b.node.visible = not inside
-		if i > 0:
-			v.node.visible = not inside
+# titik ruang kereta -> dunia
+func to_world(p: Vector3) -> Vector3:
+	var i := car_of(p.z)
+	return vehicles[i].node.global_transform.xform(Vector3(p.x, p.y, p.z - CARS[i].z))
+
+func heading(i: int) -> float:
+	var f: Vector3 = -vehicles[i].node.global_transform.basis.z
+	return atan2(-f.x, -f.z)
+
+# kotak tabrakan dalam ruang kereta: [x0, x1, z0, z1]
+func tembok() -> Array:
+	var r := []
+	for i in CARS.size():
+		var cz: float = CARS[i].z
+		for b in info[i].tembok:
+			r.append([b[0], b[1], b[2] + cz, b[3] + cz])
+	for g in [[2.5, 3.45], [9.75, 10.65]]:       # sambungan antar gerbong
+		r.append([-2.0, -0.5, g[0] + 0.1, g[1] - 0.1])
+		r.append([0.5, 2.0, g[0] + 0.1, g[1] - 0.1])
+	return r
+
+# rentang z pintu samping (ruang kereta)
+func pintu_luar_z() -> Array:
+	var r := []
+	for i in 2:
+		var d: Dictionary = info[i].pintu_luar
+		r.append([d.z0 + CARS[i].z, d.z1 + CARS[i].z])
+	return r

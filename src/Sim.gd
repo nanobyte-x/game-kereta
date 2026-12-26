@@ -25,6 +25,12 @@ var horn := false
 var headlight := 0         # 0 mati, 1 redup, 2 jauh
 var cab_light := false
 var doors_open := false
+var auto := false          # mode Otomatis (dikendalikan Main)
+var auto_target := 0.0     # m/s
+var stopping := false      # tombol Stop: berhenti bertahap lalu mesin mati
+var stop_rate := 0.0
+var no_vigilance := false
+var hold := false          # pemain di luar: kereta ditahan
 
 # keadaan fisik
 var speed := 0.0           # m/s, positif = maju
@@ -91,8 +97,17 @@ func toggle_engine() -> void:
 		say("Menghidupkan mesin...")
 		emit_signal("event", "starter")
 
+# sentuhan manual membatalkan Otomatis
+func _manual() -> void:
+	if auto:
+		auto = false
+		say("Otomatis dimatikan: kendali manual")
+
 func set_throttle(n: int) -> void:
 	activity()
+	if stopping:
+		return
+	_manual()
 	n = int(clamp(n, 0, 8))
 	if n == throttle:
 		return
@@ -104,6 +119,7 @@ func set_throttle(n: int) -> void:
 
 func set_reverser(d: int) -> void:
 	activity()
+	_manual()
 	d = int(clamp(d, -1, 1))
 	if d == reverser:
 		return
@@ -117,6 +133,7 @@ func set_reverser(d: int) -> void:
 
 func set_train_brake(i: int) -> void:
 	activity()
+	_manual()
 	i = int(clamp(i, 0, 6))
 	if i == train_brake:
 		return
@@ -127,6 +144,7 @@ func set_train_brake(i: int) -> void:
 
 func set_indep_brake(i: int) -> void:
 	activity()
+	_manual()
 	i = int(clamp(i, 0, 4))
 	if i != indep_brake:
 		indep_brake = i
@@ -134,6 +152,7 @@ func set_indep_brake(i: int) -> void:
 
 func toggle_parking() -> void:
 	activity()
+	_manual()
 	if not parking and abs(speed) > 0.3:
 		say("Rem parkir hanya saat berhenti", true)
 		return
@@ -151,6 +170,7 @@ func apply_emergency(reason: String) -> void:
 
 func toggle_emergency() -> void:
 	activity()
+	_manual()
 	if not emergency:
 		apply_emergency("Tombol darurat ditekan")
 	elif abs(speed) > 0.1:
@@ -188,12 +208,68 @@ func acknowledge() -> void:
 	activity()
 	emit_signal("event", "switch")
 
+# tombol Stop: berhenti mulus dalam 10 detik sesuai kecepatan, lalu mesin mati
+func start_stop() -> void:
+	activity()
+	auto = false
+	throttle = 0
+	if abs(speed) < 0.05:
+		_shutdown()
+		return
+	if stopping:
+		return
+	stopping = true
+	stop_rate = abs(speed) / 10.0
+	train_brake = 3
+	emit_signal("event", "air_apply")
+	say("Mematikan kereta: berhenti dalam 10 detik")
+
+func _shutdown() -> void:
+	stopping = false
+	speed = 0.0
+	engine = 0
+	throttle = 0
+	train_brake = 5
+	parking = true
+	say("Kereta dimatikan")
+
 # ---------------------------------------------------------------- fisika
 func step(dt: float) -> void:
 	_engine(dt)
 	_air(dt)
-	_vigilance(dt)
-	_motion(dt)
+	if hold:
+		speed = 0.0
+		accel = 0.0
+		stopping = false
+	elif stopping:
+		_glide(0.0, stop_rate, dt)
+		if speed == 0.0:
+			_shutdown()
+	elif auto:
+		var up := auto_target > speed
+		if up and auto_target - speed > 0.15:
+			throttle = int(clamp(2.0 + (auto_target - speed), 2, 7))
+			train_brake = 0
+		elif auto_target < speed - 0.15:
+			throttle = 0
+			train_brake = 2
+		else:
+			throttle = 1 if auto_target > 0.5 else 0
+			train_brake = 0
+		_glide(auto_target, 0.45 if up else 0.8, dt)
+	else:
+		_vigilance(dt)
+		_motion(dt)
+
+func _glide(target: float, rate: float, dt: float) -> void:
+	var before := speed
+	speed = move_toward(speed, target, rate * dt)
+	accel = (speed - before) / max(dt, 0.0001)
+	distance += speed * dt
+	odometer += abs(speed) * dt
+	amps = move_toward(amps, throttle * 140.0, 900.0 * dt)
+	slip = false
+	power_cut = "" if engine == 2 else "mesin mati"
 
 func _engine(dt: float) -> void:
 	var target := 0.0
@@ -235,7 +311,7 @@ func _air(dt: float) -> void:
 	bc_loco = move_toward(bc_loco, bcl, 2.2 * dt)
 
 func _vigilance(dt: float) -> void:
-	if abs(speed) < 1.0 or emergency:
+	if abs(speed) < 1.0 or emergency or no_vigilance:
 		vigilance_t = 0.0
 		vigilance_alarm = false
 		return

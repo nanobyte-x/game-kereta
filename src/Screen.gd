@@ -20,11 +20,11 @@ func _text(p: Vector2, t: String, sz: int, col := Color(0.8, 0.94, 1.0)) -> void
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, 320, 240), Color(0.02, 0.08, 0.12))
 	draw_rect(Rect2(0, 0, 320, 26), Color(0.06, 0.24, 0.36))
-	_text(Vector2(8, 19), "LOK 206 07", 16)
+	_text(Vector2(8, 19), "LAST TRAIN LT-01", 16)
 	if not sim.battery:
 		_text(Vector2(84, 130), "AKI MATI", 30, Color(0.4, 0.5, 0.55))
 		return
-	_text(Vector2(190, 19), "BATAS %d" % info.limit, 16, Color(1, 0.8, 0.2))
+	_text(Vector2(214, 19), "BATAS %d" % info.limit, 16, Color(1, 0.8, 0.2))
 	var over: bool = sim.kmh() > info.limit + 2
 	_text(Vector2(12, 108), "%d" % int(round(sim.kmh())), 76, Color(1, 0.35, 0.25) if over else Color(0.95, 0.99, 1.0))
 	_text(Vector2(16, 130), "km/j", 18, Color(0.55, 0.75, 0.85))

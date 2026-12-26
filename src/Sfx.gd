@@ -15,8 +15,10 @@ func _ready() -> void:
 	players["hiss"] = _player(_make("hiss", 1.0), true)
 	players["roll"] = _player(_make("roll", 1.0), true)
 	players["comp"] = _player(_make("comp", 0.5), true)
-	for n in ["clack", "switch", "notch", "beep", "door", "starter", "air"]:
-		players[n] = _player(_make(n, {"clack": 0.12, "switch": 0.05, "notch": 0.07, "beep": 0.18, "door": 0.9, "starter": 3.0, "air": 0.7}[n]), false)
+	players["wind"] = _player(_make("wind", 3.0), true)
+	for n in ["clack", "switch", "notch", "beep", "door", "starter", "air", "step", "eat", "drink", "pick", "place"]:
+		players[n] = _player(_make(n, {"clack": 0.12, "switch": 0.05, "notch": 0.07, "beep": 0.18, "door": 0.9, "starter": 3.0, "air": 0.7,
+			"step": 0.1, "eat": 0.8, "drink": 0.9, "pick": 0.12, "place": 0.15}[n]), false)
 
 func _player(s: AudioStreamSample, loop: bool) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
@@ -70,6 +72,22 @@ func _make(kind: String, secs: float) -> AudioStreamSample:
 			"starter":
 				lp += (w - lp) * 0.15
 				v = (sin(TAU * (70.0 + t * 18.0) * t) * 0.3 + lp) * (0.55 + 0.45 * sin(TAU * 7.0 * t)) * 0.7
+			"wind":
+				lp += (w - lp) * (0.02 + 0.012 * sin(TAU * t / secs))
+				v = lp * 3.0 * (0.75 + 0.25 * sin(TAU * 2.0 * t / secs))
+			"step":
+				lp += (w - lp) * 0.25
+				v = lp * 1.4 * exp(-t * 45.0)
+			"eat":
+				lp += (w - lp) * 0.4
+				v = (w - lp) * 0.9 * max(0.0, sin(TAU * 4.5 * t)) * (1.0 - t / secs)
+			"drink":
+				v = sin(TAU * (260.0 + 130.0 * fmod(t * 4.0, 1.0)) * t) * 0.3 * max(0.0, sin(TAU * 4.0 * t))
+			"pick":
+				v = sin(TAU * (400.0 + 2500.0 * t) * t) * 0.35 * sin(PI * t / secs)
+			"place":
+				lp += (w - lp) * 0.1
+				v = (lp * 2.0 + sin(TAU * 130.0 * t) * 0.5) * exp(-t * 30.0)
 			"air":
 				lp += (w - lp) * 0.45
 				v = (w - lp) * exp(-t * 4.5) * 0.8
@@ -97,6 +115,9 @@ func _loop(n: String, amount: float, max_db: float, pitch := 1.0) -> void:
 	if not p.playing:
 		p.play()
 
+func wind(amount: float) -> void:
+	_loop("wind", amount, -14.0)
+
 func update_sfx(sim, dt: float, inside: bool, over: bool) -> void:
 	_loop("engine", (0.4 + sim.rpm / 1800.0) if sim.rpm > 20 else 0.0, -8.0 if inside else -3.0, 0.45 + sim.rpm / 520.0)
 	_loop("horn", 1.0 if (sim.horn and sim.battery) else 0.0, -4.0)
@@ -117,5 +138,5 @@ func update_sfx(sim, dt: float, inside: bool, over: bool) -> void:
 			play("clack", -10.0)
 	_beep -= dt
 	if (sim.vigilance_alarm or over) and _beep <= 0.0:
-		play("beep", -8.0)
+		play("beep", -8.0 if inside else -18.0)
 		_beep = 0.35 if sim.vigilance_alarm else 1.0

@@ -14,7 +14,7 @@ env:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -59,29 +59,39 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOT
 
-      - name: Tes sistem lokomotif
-        run: timeout 300 godot --path . -s test/test_sim.gd
-
       - name: Impor aset
-        run: timeout 240 godot --path . --editor --quit || true   # editor tidak menutup sendiri
+        run: timeout 420 godot --path . --editor --quit || true   # editor tidak menutup sendiri
+
+      - name: Tes sistem lokomotif
+        run: timeout 120 godot --path . -s test/test_sim.gd
+
+      - name: Tes alur permainan
+        run: |
+          set -o pipefail
+          timeout 600 godot --path . -s test/test_game.gd 2>&1 | tee "$RUNNER_TEMP/tes.log" | grep -E "^(OK|GAGAL)|SCRIPT ERROR"
+          grep -q "^GAGAL: 0" "$RUNNER_TEMP/tes.log"
+          ! grep -q "SCRIPT ERROR" "$RUNNER_TEMP/tes.log"
 
       - name: Export APK
         run: |
           mkdir -p build
-          timeout 600 godot --path . --export-debug "Android" build/masinis.apk
-          test -s build/masinis.apk
-          # pastikan 7 model 3D ikut masuk
-          n=$(unzip -l build/masinis.apk | grep -c '\.scn$')
+          timeout 600 godot --path . --export-debug "Android" build/last-train.apk
+          test -s build/last-train.apk
+          unzip -l build/last-train.apk > "$RUNNER_TEMP/isi.txt"
+          # pastikan semua model 3D ikut masuk
+          n=$(grep -c '\.scn$' "$RUNNER_TEMP/isi.txt")
           echo "model di dalam APK: $n"
-          test "$n" -ge 7
-          # pastikan tekstur versi Android (ETC) ikut semua
-          t=$(unzip -l build/masinis.apk | grep -c '\.etc\.stex$')
-          echo "tekstur di dalam APK: $t"
+          test "$n" -ge 14
+          # tekstur versi Android (ETC), tekstur pencahayaan, dan data posisi
+          t=$(grep -c '\.etc\.stex$' "$RUNNER_TEMP/isi.txt")
+          echo "tekstur ETC di dalam APK: $t"
           test "$t" -ge 23
-          ls -lh build/masinis.apk
+          for a in benda tinggal genset kabin toko; do grep -q "\.import/$a\.jpg-.*\.stex" "$RUNNER_TEMP/isi.txt"; done
+          for a in benda tinggal genset kabin stasiun; do grep -q "assets/lt/$a\.json" "$RUNNER_TEMP/isi.txt"; done
+          ls -lh build/last-train.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: masinis-apk
-          path: build/masinis.apk
+          name: last-train-apk
+          path: build/last-train.apk
           if-no-files-found: error

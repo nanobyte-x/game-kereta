@@ -1,67 +1,97 @@
 extends Spatial
-# Perakit game: dunia, rangkaian, kabin, kamera, misi stasiun.
+# Last Train: perakit dunia, kereta, pemain, barang, waktu, mode Otomatis, simpan.
 
-const CAB_POS := Vector3(0, 1.45, -6.25)
-const EYE := Vector3(0.55, 1.35, 0.15)
-const CAMS := ["KABIN", "LUAR", "SAMPING", "PINTU"]
-const TIMES := ["SIANG", "SENJA", "MALAM"]
+const F := 1.25
+const SIMPAN := "user://simpan.json"
+const FASE := [
+	{"nama": "PAGI", "lama": 270.0, "atas": Color(0.36, 0.47, 0.68), "ufuk": Color(0.86, 0.78, 0.76),
+		"amb": Color(0.74, 0.74, 0.82), "amb_e": 0.62, "matahari": Color(1.0, 0.86, 0.74), "matahari_e": 0.6,
+		"sudut": -22.0, "redup": Color(1.0, 0.97, 0.95), "malam": 0.15},
+	{"nama": "SIANG", "lama": 335.0, "atas": Color(0.42, 0.56, 0.74), "ufuk": Color(0.78, 0.83, 0.9),
+		"amb": Color(0.76, 0.8, 0.88), "amb_e": 0.7, "matahari": Color(1.0, 0.96, 0.9), "matahari_e": 0.65,
+		"sudut": -48.0, "redup": Color(1.08, 1.08, 1.08), "malam": 0.0},
+	{"nama": "SORE", "lama": 275.0, "atas": Color(0.24, 0.27, 0.46), "ufuk": Color(0.93, 0.6, 0.42),
+		"amb": Color(0.72, 0.6, 0.62), "amb_e": 0.55, "matahari": Color(1.0, 0.6, 0.34), "matahari_e": 0.65,
+		"sudut": -12.0, "redup": Color(1.0, 0.9, 0.82), "malam": 0.5},
+	{"nama": "MALAM", "lama": 300.0, "atas": Color(0.012, 0.022, 0.06), "ufuk": Color(0.07, 0.1, 0.18),
+		"amb": Color(0.32, 0.4, 0.62), "amb_e": 0.5, "matahari": Color(0.5, 0.62, 0.95), "matahari_e": 0.28,
+		"sudut": -55.0, "redup": Color(0.8, 0.8, 0.9), "malam": 1.0},
+]
 const GFX := ["RINGAN", "SEDANG", "TINGGI"]
+const PEKA := ["RENDAH", "SEDANG", "TINGGI"]
 
 var sim
 var track
 var mats
+var aset
 var world
 var train
-var cab
+var barang
+var pemain
+var pegang
 var sfx
 var hud
-var cam: Camera
 var env: Environment
 var sky: ProceduralSky
 var sun: DirectionalLight
 
-var cam_mode := 0
-var yaw := 0.0
-var pitch := -0.27
-var orbit_yaw := 2.45
-var orbit_pitch := 0.22
-var orbit_dist := 26.0
-var time_idx := 0
+var fase := 0
+var fase_t := 0.0
 var gfx_idx := 1
+var peka_idx := 1
+var suara := true
+var auto_on := false
+var auto_siap := false
+var auto_tujuan := 0
+var night := 0.0
 
-var target := 0            # indeks stasiun tujuan
-var phase := "menuju"      # menuju, naik, selesai
-var board_t := 0.0
-var score := 0
-var overspeed_t := 0.0
+var _grab := {}
+var _hud_t := 0.0
 var _screen_t := 0.0
 var _vis_t := 0.0
-var _hud_t := 0.0
-var _grab := {}            # jari -> {lever, acc}
-var _prev_delta := {}
+var _langit_t := 0.0
+var _simpan_t := 20.0
+var _tidur_t := -1.0
+var _stopping_lalu := false
 
 func _ready() -> void:
+	get_tree().set_auto_accept_quit(false)
+	get_tree().set_quit_on_go_back(false)
 	sim = load("res://src/Sim.gd").new()
 	track = load("res://src/Track.gd").new()
 	mats = load("res://src/Materials.gd").new()
+	aset = load("res://src/Aset.gd").new()
 
 	_environment()
 	world = load("res://src/World.gd").new()
 	add_child(world)
-	world.build(track, mats)
+	world.build(track, mats, aset)
 
 	train = load("res://src/Train.gd").new()
 	add_child(train)
-	train.build(track, mats)
+	train.build(track, mats, aset, sim, "res://assets/font/DejaVuSans-Bold.ttf")
 
-	cab = load("res://src/Cab.gd").new()
-	cab.translation = CAB_POS
-	train.loco.add_child(cab)
-	cab.build(sim, mats, "res://assets/font/DejaVuSans-Bold.ttf")
+	var st_nodes := []
+	for st in world.stasiun:
+		st_nodes.append(st.node)
+	barang = load("res://src/Barang.gd").new()
+	barang.setup(aset, train, st_nodes)
+	var dunia_node := Spatial.new()
+	add_child(dunia_node)
+	barang.stasiun_node = st_nodes
+	barang.dunia_node = dunia_node
 
-	cam = Camera.new()
-	add_child(cam)
-	cam.current = true
+	sim.distance = track.stations[0].s
+	var tersimpan := _muat()
+	train.update_train(sim.distance, 0.0, 0.0)
+	_isi_barang(tersimpan)
+
+	pemain = load("res://src/Pemain.gd").new()
+	add_child(pemain)
+	pemain.setup(train, world, barang, sim, aset, track)
+
+	pegang = load("res://src/Pegang.gd").new()
+	pegang.setup(barang, pemain, train, world, aset, sim)
 
 	sfx = load("res://src/Sfx.gd").new()
 	add_child(sfx)
@@ -71,35 +101,36 @@ func _ready() -> void:
 	hud = load("res://src/Hud.gd").new()
 	hud.sim = sim
 	layer.add_child(hud)
+	hud.help = tersimpan.empty()
 
 	sim.connect("message", self, "_on_message")
 	sim.connect("event", self, "_on_event")
-	hud.connect("pressed", self, "_on_pressed")
-	hud.connect("released", self, "_on_released")
-	hud.connect("look", self, "_on_look")
-	hud.connect("zoom", self, "_on_zoom")
-	hud.connect("world_touch", self, "_on_world_touch")
-	hud.connect("world_drag", self, "_on_world_drag")
-	hud.connect("world_release", self, "_on_world_release")
+	pegang.connect("pesan", self, "_on_message")
+	pegang.connect("bunyi", self, "_on_bunyi")
+	pemain.connect("pesan", self, "_on_message", [true])
+	pemain.connect("langkah", self, "_on_langkah")
+	for n in ["pressed", "released", "look", "zoom", "world_touch", "world_drag", "world_release"]:
+		hud.connect(n, self, "_on_" + n)
 
-	sim.distance = track.stations[0].s
-	train.update_train(sim.distance, 0.0, 0.0)
-	_apply_time()
-	_apply_gfx()
-	_apply_cam()
-	_update_camera()
-	world.update_visibility(cam.global_transform.origin)
+	_terapkan_gfx()
+	_terapkan_suara()
+	_langit()
+	pemain.update_kamera(0.0)
+	world.update_visibility(pemain.cam.global_transform.origin)
 
 func _environment() -> void:
 	env = Environment.new()
 	sky = ProceduralSky.new()
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	sky.sky_energy = 1.0
+	sky.sun_energy = 0.0
 	env.background_mode = Environment.BG_SKY
 	env.background_sky = sky
+	env.ambient_light_sky_contribution = 0.0
 	env.fog_enabled = true
 	env.fog_depth_enabled = true
-	env.fog_depth_begin = 90.0
-	env.fog_depth_end = 430.0
+	env.fog_depth_begin = 30.0
+	env.fog_depth_end = 260.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -109,72 +140,195 @@ func _environment() -> void:
 	sun.shadow_bias = 0.15
 	add_child(sun)
 
-func night() -> float:
-	return [0.0, 0.4, 1.0][time_idx]
+# ---------------------------------------------------------------- waktu
+func _nilai_fase(kunci: String):
+	var a: Dictionary = FASE[fase]
+	var b: Dictionary = FASE[(fase + 1) % 4]
+	var k: float = clamp((fase_t - (a.lama - 25.0)) / 25.0, 0.0, 1.0)
+	var x = a[kunci]
+	if x is Color:
+		return x.linear_interpolate(b[kunci], k)
+	return lerp(x, b[kunci], k)
 
-func _apply_time() -> void:
-	var top: Color = [Color(0.16, 0.36, 0.68), Color(0.18, 0.2, 0.38), Color(0.016, 0.028, 0.075)][time_idx]
-	var hor: Color = [Color(0.66, 0.76, 0.86), Color(0.95, 0.55, 0.3), Color(0.09, 0.125, 0.21)][time_idx]
-	sky.sky_top_color = top
-	sky.sky_horizon_color = hor
-	sky.ground_horizon_color = hor
-	sky.ground_bottom_color = hor.darkened(0.6)
-	sky.sun_energy = [1.0, 0.8, 0.0][time_idx]
-	sky.sun_latitude = [48.0, 8.0, 40.0][time_idx]
-	sky.sun_longitude = -40.0
-	env.fog_color = hor
-	env.ambient_light_energy = [0.85, 0.6, 0.7][time_idx]
-	env.ambient_light_color = [Color(0.7, 0.75, 0.82), Color(0.75, 0.6, 0.55), Color(0.3, 0.38, 0.6)][time_idx]
-	env.ambient_light_sky_contribution = [1.0, 0.85, 0.15][time_idx]
-	sun.rotation_degrees = Vector3([-48.0, -13.0, -55.0][time_idx], -40, 0)
-	sun.light_color = [Color(1.0, 0.96, 0.9), Color(1.0, 0.62, 0.34), Color(0.5, 0.62, 0.95)][time_idx]
-	sun.light_energy = [1.05, 0.85, 0.42][time_idx]
-	hud.info.time = TIMES[time_idx]
-	if world:
-		world.set_night(night())
+func _langit() -> void:
+	var ufuk: Color = _nilai_fase("ufuk")
+	var atas: Color = _nilai_fase("atas")
+	sky.sky_top_color = atas
+	sky.sky_horizon_color = ufuk
+	sky.ground_horizon_color = ufuk
+	sky.ground_bottom_color = ufuk.darkened(0.3)
+	env.fog_color = ufuk
+	env.ambient_light_color = _nilai_fase("amb")
+	env.ambient_light_energy = _nilai_fase("amb_e")
+	sun.rotation_degrees = Vector3(_nilai_fase("sudut"), -40, 0)
+	sun.light_color = _nilai_fase("matahari")
+	sun.light_energy = _nilai_fase("matahari_e")
+	night = _nilai_fase("malam")
+	var redup: Color = _nilai_fase("redup")
+	aset.set_redup(redup)
+	var terang := 1.22 if sim.cab_light else 1.0
+	aset.mat_bake("kabin").albedo_color = Color(redup.r * terang, redup.g * terang, redup.b * terang)
+	world.set_night(night)
 
-func _apply_gfx() -> void:
-	world.draw_far = [250.0, 380.0, 520.0][gfx_idx]
-	world.draw_sleeper = [90.0, 160.0, 260.0][gfx_idx]
-	world.draw_stone = [22.0, 40.0, 70.0][gfx_idx]
-	env.fog_depth_end = world.draw_far + 20.0
-	env.fog_depth_begin = env.fog_depth_end * 0.25
-	cam.far = 900.0
+func _waktu(dt: float) -> void:
+	fase_t += dt
+	if fase_t >= FASE[fase].lama:
+		fase = (fase + 1) % 4
+		fase_t = 0.0
+		hud.show_message("Sekarang " + FASE[fase].nama.to_lower())
+	_langit_t -= dt
+	if _langit_t <= 0.0:
+		_langit_t = 0.5
+		_langit()
+
+func _terapkan_gfx() -> void:
+	world.draw_far = [170.0, 260.0, 400.0][gfx_idx]
+	world.draw_sleeper = [70.0, 120.0, 220.0][gfx_idx]
+	world.draw_stone = [18.0, 30.0, 60.0][gfx_idx]
+	env.fog_depth_end = world.draw_far + 10.0
 	sun.shadow_enabled = gfx_idx == 2
-	hud.info.gfx = GFX[gfx_idx]
-	world.update_visibility(cam.global_transform.origin)
+	for p in world._salju:
+		p.amount = [120, 320, 520][gfx_idx]
+	pemain.cermin_vp.size = [Vector2(150, 384), Vector2(250, 640), Vector2(320, 820)][gfx_idx]
+	hud.menu_info.gfx = GFX[gfx_idx]
+	hud.menu_info.peka = PEKA[peka_idx]
+	world.update_visibility(pemain.cam.global_transform.origin)
 
-func _apply_cam() -> void:
-	train.set_cab_view(cam_mode == 0)
-	cab.visible = cam_mode == 0
-	cab.get_node("Isian").visible = cam_mode == 0
-	cam.fov = 72.0 if cam_mode == 0 else 60.0
-	cam.near = 0.05 if cam_mode == 0 else 0.3
-	hud.info.cam = CAMS[cam_mode]
+func _terapkan_suara() -> void:
+	AudioServer.set_bus_mute(0, not suara)
+	hud.menu_info.suara = "NYALA" if suara else "MATI"
 
-func _update_camera() -> void:
-	var loco: Transform = train.loco.global_transform
-	if cam_mode == 0:
-		var b := loco.basis * Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
-		cam.global_transform = Transform(b, loco.xform(CAB_POS + EYE))
-	elif cam_mode == 3:
-		# di peron, menghadap pintu depan gerbong pertama
-		var coach: Transform = train.vehicles[1].node.global_transform
-		cam.look_at_from_position(coach.xform(Vector3(-4.1, 2.5, -6.4)), coach.xform(Vector3(-1.2, 1.9, -9.1)), Vector3.UP)
-	else:
-		var focus = loco.xform(Vector3(0, 2.2, 6.0 if cam_mode == 1 else 14.0))
-		var fwd := -loco.basis.z
-		var base := atan2(-fwd.x, -fwd.z)
-		var a := base + (orbit_yaw if cam_mode == 1 else PI / 2.0)
-		var p := orbit_pitch if cam_mode == 1 else 0.06
-		var d := orbit_dist if cam_mode == 1 else 34.0
-		var off := Vector3(sin(a) * cos(p), sin(p), cos(a) * cos(p)) * d
-		var pos = focus + off
-		pos.y = max(pos.y, track.height(sim.distance) + 1.2)
-		cam.look_at_from_position(pos, focus, Vector3.UP)
+# ---------------------------------------------------------------- simpan
+func _muat() -> Dictionary:
+	var f := File.new()
+	if not f.file_exists(SIMPAN) or f.open(SIMPAN, File.READ) != OK:
+		return {}
+	var d = parse_json(f.get_as_text())
+	f.close()
+	if typeof(d) != TYPE_DICTIONARY or d.get("v", 0) != 3 or typeof(d.get("items")) != TYPE_ARRAY:
+		return {}
+	sim.distance = float(d.get("jarak", sim.distance))
+	fase = int(d.get("fase", 0)) % 4
+	fase_t = float(d.get("fase_t", 0.0))
+	gfx_idx = int(clamp(d.get("gfx", 1), 0, 2))
+	peka_idx = int(clamp(d.get("peka", 1), 0, 2))
+	suara = bool(d.get("suara", true))
+	return d
 
-# ---------------------------------------------------------------- input
-func _on_message(t: String, bad: bool) -> void:
+func simpan() -> void:
+	var items := []
+	var semua: Array = barang.daftar.duplicate()
+	if pegang.pegang != null:                  # yang sedang dipegang disimpan di tempat asalnya
+		var it: Dictionary = pegang.pegang.duplicate()
+		for k in pegang.asal:
+			it[k] = pegang.asal[k]
+		semua.append(it)
+	for it in semua:
+		items.append([it.kind, it.ruang, stepify(it.pos.x, 0.001), stepify(it.pos.y, 0.001), stepify(it.pos.z, 0.001),
+			stepify(it.yaw, 0.001), it.pitch])
+	var f := File.new()
+	if f.open(SIMPAN, File.WRITE) == OK:
+		f.store_string(to_json({"v": 3, "jarak": sim.distance, "fase": fase, "fase_t": fase_t,
+			"gfx": gfx_idx, "peka": peka_idx, "suara": suara, "items": items}))
+		f.close()
+
+func _isi_barang(tersimpan: Dictionary) -> void:
+	if not tersimpan.empty():
+		for r in tersimpan.items:
+			if aset.benda_info.has(r[0]):
+				barang.buat(r[0], r[1], Vector3(r[2], r[3], r[4]), r[5], int(r[6]))
+		return
+	for b in train.info[2].barang:
+		barang.buat(b[0], "kereta", Vector3(b[1], b[2], b[3] + train.CARS[2].z), deg2rad(b[4]))
+	for i in world.stasiun.size():
+		for b in world.stasiun[i].data.barang:
+			barang.buat(b[0], "s%d" % i, Vector3(b[1], b[2], b[3]), deg2rad(b[4]))
+
+# ---------------------------------------------------------------- Otomatis & Stop
+func _stasiun_berikut() -> int:
+	var best := 0
+	var bd := 1e9
+	for i in track.stations.size():
+		var d: float = track.ahead(sim.distance - 4.0, track.stations[i].s)
+		if d < bd:
+			bd = d
+			best = i
+	return best
+
+func tombol_otomatis() -> void:
+	if auto_on:
+		auto_on = false
+		sim.auto = false
+		sim.throttle = 0
+		sim.train_brake = 3
+		hud.show_message("Otomatis dimatikan")
+		return
+	if not pemain.dalam:
+		return
+	auto_on = true
+	auto_siap = false
+	auto_tujuan = _stasiun_berikut()
+	if track.ahead(sim.distance, track.stations[auto_tujuan].s) < 8.0 or track.delta(sim.distance, track.stations[auto_tujuan].s) <= 0.3:
+		auto_tujuan = (auto_tujuan + 1) % track.stations.size()
+	hud.show_message("Otomatis: menuju stasiun " + track.stations[auto_tujuan].name)
+
+func tombol_stop() -> void:
+	auto_on = false
+	sim.start_stop()
+
+func _auto(dt: float) -> void:
+	if not auto_on:
+		return
+	if auto_siap and not sim.auto:          # kendali manual mengambil alih
+		auto_on = false
+		return
+	if not auto_siap:
+		sim.emergency = false
+		sim.stopping = false
+		sim.battery = true
+		if sim.engine == 0:
+			sim.throttle = 0
+			sim.reverser = 0
+			sim.toggle_engine()
+			return
+		if sim.engine == 1:
+			return
+		sim.reverser = 1
+		sim.parking = false
+		sim.train_brake = 0
+		if sim.doors_open:
+			sim.doors_open = false
+			_on_event("door")
+		if train.door_t > 0.05:
+			return
+		if night > 0.3 and sim.headlight == 0:
+			sim.headlight = 2
+		sim.auto = true
+		auto_siap = true
+	var tujuan: Dictionary = track.stations[auto_tujuan]
+	var d: float = track.delta(sim.distance, tujuan.s)
+	if d < -2.0:
+		d = track.ahead(sim.distance, tujuan.s)
+	if d <= 0.2 and abs(sim.speed) < 0.8:
+		auto_on = false
+		sim.auto = false
+		sim.speed = 0.0
+		sim.accel = 0.0
+		sim.throttle = 0
+		sim.train_brake = 5
+		sim.parking = true
+		sim.doors_open = true
+		_on_event("door")
+		hud.show_message("Tiba di stasiun %s. Tekan OTOMATIS untuk lanjut" % tujuan.name)
+		return
+	var v := sqrt(1.1 * max(d, 0.0)) + 0.1
+	for jarak in [0.0, 40.0, 80.0, 130.0, 190.0]:      # turunkan kecepatan sebelum zona pelan
+		var lim: float = track.speed_limit(sim.distance + jarak) / 3.6
+		v = min(v, sqrt(lim * lim + 1.1 * jarak))
+	sim.auto_target = v
+
+# ---------------------------------------------------------------- sinyal
+func _on_message(t: String, bad := false) -> void:
 	hud.show_message(t, bad)
 
 func _on_event(n: String) -> void:
@@ -185,19 +339,63 @@ func _on_event(n: String) -> void:
 		"starter": sfx.play("starter", -5)
 		"air_apply", "air_release", "emergency": sfx.play("air", -8)
 
+func _on_bunyi(n: String) -> void:
+	sfx.play(n, -6)
+
+func _on_langkah() -> void:
+	sfx.play("step", -16 if pemain.dalam else -11)
+
 func _on_pressed(id: String) -> void:
 	match id:
+		"menu":
+			hud.lepas_semua()
+			hud.menu = true
+		"lanjut": hud.menu = false
+		"gfx":
+			gfx_idx = (gfx_idx + 1) % 3
+			_terapkan_gfx()
+		"peka":
+			peka_idx = (peka_idx + 1) % 3
+			hud.menu_info.peka = PEKA[peka_idx]
+		"suara":
+			suara = not suara
+			_terapkan_suara()
+		"waktu":
+			fase = (fase + 1) % 4
+			fase_t = 0.0
+			_langit()
+			hud.show_message("Waktu: " + FASE[fase].nama.to_lower())
+		"bantuan":
+			hud.menu = false
+			hud.help = true
+		"ulang":
+			var d := Directory.new()
+			d.remove(SIMPAN)
+			get_tree().reload_current_scene()
+		"keluar":
+			simpan()
+			get_tree().quit()
+		"kamera": _kamera()
+		"otomatis": tombol_otomatis()
+		"stop": tombol_stop()
+		"duduk": _duduk(true)
+		"berdiri": _duduk(false)
+		"tidur": _tidur()
+		"taruh": pegang.taruh()
+		"kiri": pegang.putar(-1)
+		"kanan": pegang.putar(1)
+		"atas": pegang.guling()
+		"batal": pegang.batal()
+		"makan", "minum": pegang.konsumsi()
 		"battery": sim.toggle_battery()
 		"engine": sim.toggle_engine()
-		"doors":
-			var was: bool = sim.doors_open
-			sim.toggle_doors()
-			if sim.doors_open != was and cam_mode == 0:
-				hud.show_message("Pintu " + ("dibuka" if sim.doors_open else "ditutup") + ". Lihat: KAMERA > PINTU")
+		"doors": sim.toggle_doors()
 		"parking": sim.toggle_parking()
 		"emergency": sim.toggle_emergency()
 		"headlight": sim.cycle_headlight()
-		"cablight": sim.toggle_cab_light()
+		"cablight":
+			sim.toggle_cab_light()
+			_langit()
 		"horn":
 			sim.horn = true
 			sim.activity()
@@ -205,19 +403,6 @@ func _on_pressed(id: String) -> void:
 			sim.sand = true
 			sim.activity()
 		"vigil": sim.acknowledge()
-		"camera":
-			cam_mode = (cam_mode + 1) % CAMS.size()
-			_apply_cam()
-			hud.show_message("Kamera: " + CAMS[cam_mode])
-		"time":
-			time_idx = (time_idx + 1) % 3
-			_apply_time()
-			hud.show_message("Waktu: " + TIMES[time_idx])
-		"gfx":
-			gfx_idx = (gfx_idx + 1) % 3
-			_apply_gfx()
-			hud.show_message("Grafis: " + GFX[gfx_idx])
-		"help": hud.help = true
 
 func _on_released(id: String) -> void:
 	if id == "horn":
@@ -226,30 +411,22 @@ func _on_released(id: String) -> void:
 		sim.sand = false
 
 func _on_look(rel: Vector2) -> void:
-	if cam_mode == 0:
-		yaw = clamp(yaw + rel.x * 0.004, -2.2, 2.2)
-		pitch = clamp(pitch + rel.y * 0.004, -0.9, 0.5)
-	elif cam_mode == 1:
-		orbit_yaw -= rel.x * 0.006
-		orbit_pitch = clamp(orbit_pitch + rel.y * 0.004, -0.02, 1.2)
+	pemain.pandang(rel, [0.6, 1.0, 1.6][peka_idx])
 
 func _on_zoom(k: float) -> void:
-	if cam_mode == 0:
-		cam.fov = clamp(cam.fov * k, 40.0, 80.0)
-	else:
-		orbit_dist = clamp(orbit_dist * k, 9.0, 80.0)
+	pemain.zoom(k)
 
 # tuas 3D di kabin: pegang lalu geser
 func _on_world_touch(i: int, p: Vector2) -> void:
-	if cam_mode != 0:
+	if not pemain.duduk or pemain.tp:
 		return
 	var best := ""
 	var bd := 80.0
-	for n in cab.levers:
-		var w: Vector3 = cab.knob(n)
-		if cam.is_position_behind(w):
+	for n in train.tuas:
+		var w: Vector3 = train.knob(n)
+		if pemain.cam.is_position_behind(w):
 			continue
-		var d := cam.unproject_position(w).distance_to(p)
+		var d: float = pemain.cam.unproject_position(w).distance_to(p)
 		if d < bd:
 			bd = d
 			best = n
@@ -271,147 +448,268 @@ func _on_world_drag(i: int, rel: Vector2) -> void:
 			"Tuas_Reverser": sim.set_reverser(sim.reverser + d)
 			"Tuas_Rem_Utama": sim.set_train_brake(sim.train_brake + d)
 			"Tuas_Rem_Lok": sim.set_indep_brake(sim.indep_brake + d)
-	hud.update()
 
 func _on_world_release(i: int) -> void:
 	_grab.erase(i)
 
-# ---------------------------------------------------------------- loop
-func _physics_process(dt: float) -> void:
+# ---------------------------------------------------------------- aksi
+func _kamera() -> void:
+	pemain.tp = not pemain.tp
+	if pemain.duduk:
+		hud.show_message("Kamera: luar kereta" if pemain.tp else "Kamera: mata masinis")
+	else:
+		hud.show_message("Kamera: orang ketiga" if pemain.tp else "Kamera: orang pertama")
+
+func _duduk(ya: bool) -> void:
+	if ya:
+		if not _bisa_duduk():
+			return
+		var k: Array = train.info[0].kursi
+		pemain.duduk = true
+		pemain.pos = Vector3(k[0], k[1], k[2])
+		pemain.yaw = 0.0
+		pemain.pitch = -0.3
+	else:
+		if not pemain.duduk:
+			return
+		pemain.duduk = false
+		pemain.tp = false
+		pemain.pos = Vector3(0, F, -0.3)
+		pemain.yaw = 0.0
+		pemain.pitch = -0.2
+	hud.lepas_semua()
+	_grab.clear()
+
+func _bisa_duduk() -> bool:
+	return pemain.dalam and not pemain.duduk and pemain.pos.z < 2.0 and Vector2(pemain.pos.x, pemain.pos.z + 1.0).length() < 1.25
+
+func _bisa_tidur() -> bool:
+	if not pemain.dalam or pemain.duduk or pemain.mobil() != 2 or _tidur_t >= 0.0:
+		return false
+	for it in barang.daftar:
+		if it.ruang == "kereta" and it.kind == "ranjang" and it.pitch == 0:
+			if barang.di_dalam(barang.kotak(it), Vector2(pemain.pos.x, pemain.pos.z), 0.55):
+				return true
+	return false
+
+func _tidur() -> void:
+	if _bisa_tidur():
+		_tidur_t = 0.0
+		hud.lepas_semua()
+
+func _label_pintu() -> String:
+	var dekat := false
+	if pemain.dalam:
+		for pz in train.pintu_luar_z():
+			if pemain.pos.x < -0.55 and pemain.pos.z > pz[0] - 0.55 and pemain.pos.z < pz[1] + 0.55:
+				dekat = true
+	else:
+		for i in 2:
+			var d: Dictionary = train.info[i].pintu_luar
+			var p: Vector3 = train.vehicles[i].node.global_transform.xform(Vector3(-1.63, F, (d.z0 + d.z1) * 0.5))
+			if Vector2(p.x - pemain.pos.x, p.z - pemain.pos.z).length() < 2.3:
+				dekat = true
+	if not dekat or pemain.duduk or abs(sim.speed) > 0.1:
+		return ""
+	return "TUTUP" if sim.doors_open else "BUKA"
+
+# ---------------------------------------------------------------- tombol keyboard (PC)
+func _unhandled_key_input(e: InputEventKey) -> void:
+	if not e.pressed or e.echo:
+		return
 	if hud.help:
+		hud.help = false
+		return
+	match e.scancode:
+		KEY_ESCAPE: hud.menu = not hud.menu
+		KEY_Q: pegang.taruh()
+		KEY_R: pegang.putar(1)
+		KEY_L: pegang.putar(-1)
+		KEY_U: pegang.guling()
+		KEY_V: _kamera()
+		KEY_C:
+			if pemain.duduk or (pemain.dalam and pemain.mobil() == 0):
+				tombol_otomatis()
+		KEY_X:
+			if pemain.duduk or (pemain.dalam and pemain.mobil() == 0):
+				tombol_stop()
+		KEY_G:
+			if pegang.pegang != null:
+				pegang.konsumsi()
+		KEY_F:
+			if pemain.duduk:
+				_duduk(false)
+			elif _bisa_duduk():
+				_duduk(true)
+			elif _label_pintu() != "":
+				sim.toggle_doors()
+			else:
+				_tidur()
+
+func _joy_keyboard() -> Vector2:
+	var v := Vector2.ZERO
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v.y -= 1
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.y += 1
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): v.x -= 1
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): v.x += 1
+	return v.limit_length(1.0)
+
+# ---------------------------------------------------------------- loop
+func _jeda() -> bool:
+	return hud.help or hud.menu
+
+func _physics_process(dt: float) -> void:
+	if _jeda():
 		return
 	var s: float = sim.distance
-	sim.grade = (track.grade(s) * 90.0 + track.grade(s - 18.4) * 40.0 + track.grade(s - 39.3) * 40.0) / 170.0
+	sim.grade = (track.grade(s) * 90.0 + track.grade(s - 6.6) * 45.0 + track.grade(s - 14.75) * 45.0) / 180.0
 	sim.curve_radius = track.radius(s)
+	sim.hold = not pemain.dalam
+	sim.no_vigilance = not pemain.duduk
+	if pemain.dalam:
+		_auto(dt)
 	sim.step(dt)
-	_mission(dt)
-	_overspeed(dt)
+	if _stopping_lalu and not sim.stopping:
+		sfx.play("air", -6)
+	_stopping_lalu = sim.stopping
 
-func _overspeed(dt: float) -> void:
-	var lim: int = track.speed_limit(sim.distance)
-	if sim.kmh() > lim + 15:
-		overspeed_t += dt
-		if overspeed_t > 4.0 and not sim.emergency:
-			score = int(max(0, score - 50))
-			sim.apply_emergency("Kecepatan jauh di atas batas")
-	else:
-		overspeed_t = 0.0
-
-func _mission(dt: float) -> void:
-	var st: Dictionary = track.stations[target]
-	var d: float = track.delta(sim.distance, st.s)      # positif = stasiun di depan
-	# sinyal merah dilanggar
-	for i in world.signals.size():
-		var g: Dictionary = world.signals[i]
-		var ds: float = track.delta(sim.distance, g.s) - 7.5     # dari ujung depan lok
-		if _prev_delta.has(i) and _prev_delta[i] > 0.0 and ds <= 0.0 and sim.speed > 0.0 and not g.open and abs(ds) < 5.0:
-			score = int(max(0, score - 100))
-			sim.apply_emergency("Melanggar sinyal merah")
-		if g.open and ds < -90.0 and ds > -400.0:
-			world.set_signal(i, false)
-		_prev_delta[i] = ds
-	match phase:
-		"menuju":
-			if abs(d) <= 8.0 and abs(sim.speed) < 0.05 and sim.doors_open:
-				phase = "naik"
-				board_t = 8.0
-				var pts := int(max(10, 100 - abs(d) * 11.0))
-				if sim.odometer > 50.0:
-					score += pts
-					sim.say("Berhenti di %s: selisih %.1f m, +%d" % [st.name, abs(d), pts])
-				else:
-					sim.say("Penumpang naik di " + st.name)
-			elif d < -40.0 and d > -200.0:
-				score = int(max(0, score - 30))
-				sim.say("Stasiun %s terlewat!" % st.name, true)
-				target = (target + 1) % track.stations.size()
-		"naik":
-			if sim.doors_open:
-				board_t -= dt
-				if board_t <= 0.0:
-					phase = "selesai"
-					world.set_signal(target, true)
-					sim.say("Sinyal hijau. Tutup pintu lalu berangkat")
-			else:
-				board_t = max(board_t, 2.0)
-		"selesai":
-			if not sim.doors_open and d < -15.0:
-				target = (target + 1) % track.stations.size()
-				phase = "menuju"
-				sim.say("Tujuan berikutnya: " + track.stations[target].name)
-
-func _hint() -> String:
-	var st: Dictionary = track.stations[target]
-	var d: float = track.delta(sim.distance, st.s)
-	if sim.emergency:
-		return "Darurat: tunggu berhenti lalu tekan DARURAT untuk reset"
-	if not sim.battery:
-		return "Tekan AKI"
-	if sim.engine == 0:
-		return "Tekan MESIN (reverser NETRAL, gas 0)"
-	if sim.engine == 1:
-		return "Menunggu mesin hidup..."
-	if phase == "menuju" and abs(d) <= 8.0 and abs(sim.speed) < 0.05:
-		return "Posisi pas! Tekan PINTU"
-	if phase == "naik":
-		return "Penumpang naik... %d" % int(ceil(board_t)) if sim.doors_open else "Buka PINTU lagi"
-	if sim.doors_open:
-		return "Tutup PINTU"
-	if sim.reverser == 0 and abs(sim.speed) < 0.3:
-		return "Pindahkan REVERSER ke MAJU"
-	if sim.parking:
-		return "Lepas rem PARKIR"
-	if sim.bp < 4.4 and abs(sim.speed) < 0.3:
-		return "Geser REM RANGKAIAN ke LEPAS, tunggu pipa 5.0"
-	if sim.indep_brake > 0 and abs(sim.speed) < 0.3:
-		return "Kembalikan REM LOK ke 0"
-	if abs(sim.speed) < 0.3 and sim.throttle == 0:
-		if d < -8.0 and phase == "menuju":
-			return "Kelewatan: REVERSER MUNDUR, maju pelan"
-		return "Naikkan GAS"
-	if phase == "menuju" and d > 0.0 and d < 260.0:
-		return "Stasiun %s di depan, mulai mengerem" % st.name
-	return ""
+	var joy: Vector2 = hud.joy
+	var lari: bool = hud.lari
+	var k := _joy_keyboard()
+	if k != Vector2.ZERO:
+		joy = k
+		lari = Input.is_key_pressed(KEY_SHIFT)
+	if _tidur_t >= 0.0:
+		joy = Vector2.ZERO
+	pemain.gerak(joy, lari, dt)
 
 func _process(dt: float) -> void:
-	train.update_train(sim.distance, sim.speed if not hud.help else 0.0, dt)
-	var over: bool = sim.kmh() > track.speed_limit(sim.distance) + 5
-	train.update_doors(sim.doors_open, dt)
-	train.set_lights(sim.headlight, sim.cab_light, sim.reverser, night())
-	cab.night = night()
-	cab.update_cab(dt, over, sim.power_cut == "" and sim.battery)
-	_update_camera()
-	sfx.update_sfx(sim, dt, cam_mode == 0, over)
+	var diam := _jeda()
+	train.update_train(sim.distance, 0.0 if diam else sim.speed, dt)
+	var pz = pemain.pos.z if pemain.dalam else null
+	train.update_pintu(sim.doors_open, pz, dt)
+	train.set_lights(sim.headlight, night, pemain.dalam)
+	pemain.update_kamera(dt)
+	pemain.update_cermin()
+	sun.light_cull_mask = (0xFFFFF & ~aset.LAPIS_PEMAIN) if pemain.dalam else 0xFFFFF
+	world.update_pintu_toko(null if pemain.dalam else pemain.pos, dt)
+
+	if not diam:
+		_waktu(dt)
+		pegang.update(dt, hud.ditahan("tangan") or Input.is_key_pressed(KEY_E))
+		if _tidur_t >= 0.0:
+			_proses_tidur(dt)
+		_simpan_t -= dt
+		if _simpan_t <= 0.0:
+			_simpan_t = 20.0
+			simpan()
+
+	var di_toko := false
+	var st: int = world.stasiun_dekat(sim.distance, 90.0)
+	if not pemain.dalam and st >= 0:
+		var l: Vector3 = world.stasiun[st].node.global_transform.affine_inverse().xform(pemain.pos)
+		di_toko = l.x < -6.25 and l.x > -13.5 and l.z > 4.5 and l.z < 13.4
+	var tutup: bool = pemain.dalam or di_toko
+	var acuan: Transform = train.vehicles[pemain.mobil() if pemain.dalam else 1].node.global_transform
+	world.update_salju(pemain.cam.global_transform, tutup, acuan, sim.speed)
+
+	var over: bool = sim.kmh() > track.speed_limit(sim.distance) + 8
+	var di_kabin: bool = pemain.dalam and pemain.mobil() == 0
+	train.update_cab(sim, dt, over)
+	sfx.update_sfx(sim, dt, pemain.dalam, over and di_kabin)
+	sfx.wind(0.12 if di_toko else (0.3 if pemain.dalam else 0.9))
 
 	_vis_t -= dt
 	if _vis_t <= 0.0:
 		_vis_t = 0.25
-		world.update_visibility(cam.global_transform.origin)
+		world.update_visibility(pemain.cam.global_transform.origin)
+	_screen_t -= dt
+	if _screen_t <= 0.0 and di_kabin:
+		_screen_t = 0.15
+		var n: Dictionary = track.stations[auto_tujuan if auto_on else _stasiun_berikut()]
+		train.layar.info = {"next": n.name, "dist": track.ahead(sim.distance - 4.0, n.s) - 4.0, "limit": track.speed_limit(sim.distance)}
+		train.refresh_screen()
 	_hud_t -= dt
 	if _hud_t <= 0.0:
-		_hud_t = 0.08
-		var st: Dictionary = track.stations[target]
-		var d: float = track.delta(sim.distance, st.s)
-		if d < -60.0:
-			d = track.ahead(sim.distance, st.s)
-		hud.info.next = st.name
-		hud.info.dist = d
-		hud.info.limit = track.speed_limit(sim.distance)
-		hud.info.score = score
-		hud.info.fps = Engine.get_frames_per_second()
-		hud.info.hint = _hint()
-		hud.info.over = over
-		hud.update()
-	_screen_t -= dt
-	if _screen_t <= 0.0 and cam_mode == 0:
-		_screen_t = 0.15
-		cab.screen.info = {"next": track.stations[target].name, "dist": hud.info.dist, "limit": track.speed_limit(sim.distance)}
-		cab.refresh_screen()
+		_hud_t = 0.05
+		_isi_hud(di_kabin, over)
+
+func _isi_hud(di_kabin: bool, over: bool) -> void:
+	var n: Dictionary = track.stations[auto_tujuan if auto_on else _stasiun_berikut()]
+	var s: Dictionary = hud.s
+	s.duduk = pemain.duduk
+	s.kabin = di_kabin
+	s.auto = auto_on
+	s.pintu = _label_pintu()
+	s.bisa_duduk = _bisa_duduk()
+	s.bisa_tidur = _bisa_tidur()
+	s.pegang = pegang.jenis()
+	s.nama = pegang.nama()
+	s.tahan = pegang.tahan / pegang.LAMA_ANGKAT
+	s.sah = pegang.sah
+	s.next = n.name
+	s.dist = track.ahead(sim.distance - 4.0, n.s) - 4.0
+	s.limit = track.speed_limit(sim.distance)
+	s.waktu = FASE[fase].nama
+	s.fps = Engine.get_frames_per_second()
+	s.over = over
+	s.hint = _petunjuk(di_kabin)
+	hud.update()
+
+func _petunjuk(di_kabin: bool) -> String:
+	if sim.stopping:
+		return "Mematikan kereta... %d km/j" % int(sim.kmh())
+	if sim.emergency:
+		return "Rem darurat: tunggu berhenti lalu tekan DARURAT"
+	if auto_on:
+		return "Mode otomatis" if di_kabin else ""
+	if pemain.duduk:
+		if not sim.battery: return "Tekan AKI, atau OTOMATIS"
+		if sim.engine == 0: return "Tekan MESIN (reverser NETRAL, gas 0)"
+		if sim.engine == 1: return "Menunggu mesin hidup..."
+		if abs(sim.speed) < 0.3:
+			if sim.doors_open: return "Tutup PINTU"
+			if sim.reverser == 0: return "Pindahkan REVERSER ke MAJU"
+			if sim.parking: return "Lepas rem PARKIR"
+			if sim.bp < 4.4: return "Geser REM RANGKAIAN ke LEPAS, tunggu pipa 5.0"
+			if sim.throttle == 0: return "Naikkan GAS pelan-pelan"
+		return ""
+	if di_kabin and abs(sim.speed) < 0.1:
+		return "OTOMATIS untuk jalan, atau DUDUK di kursi masinis"
+	return ""
+
+func _proses_tidur(dt: float) -> void:
+	_tidur_t += dt
+	if _tidur_t < 1.4:
+		hud.gelap = _tidur_t / 1.4
+	elif _tidur_t < 3.0:
+		if fase != 0 or fase_t > 1.0:
+			fase = 0
+			fase_t = 0.0
+			_langit()
+		hud.gelap = 1.0
+	elif _tidur_t < 4.4:
+		hud.gelap = 1.0 - (_tidur_t - 3.0) / 1.4
+	else:
+		_tidur_t = -1.0
+		hud.gelap = 0.0
+		hud.show_message("Selamat pagi")
+	hud.update()
 
 func _notification(what: int) -> void:
-	if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST and hud:
+	if not hud:
+		return
+	if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST:
 		if hud.help:
-			get_tree().quit()
+			hud.help = false
 		else:
-			hud.help = true
-			hud.update()
+			hud.lepas_semua()
+			hud.menu = not hud.menu
+			simpan()
+		hud.update()
+	elif what == MainLoop.NOTIFICATION_WM_QUIT_REQUEST:
+		simpan()
+		get_tree().quit()
+	elif what == MainLoop.NOTIFICATION_WM_FOCUS_OUT:
+		hud.lepas_semua()
+		simpan()

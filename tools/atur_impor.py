@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+"""Atur opsi impor aset hasil bake: material di dalam scene, UV tidak dipadatkan, tekstur tanpa ETC."""
+import glob, os, re
+
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+def ubah(path, pasangan):
+    s = open(path).read()
+    for k, v in pasangan.items():
+        s = re.sub(r"(?m)^%s=.*$" % re.escape(k), "%s=%s" % (k, v), s)
+    open(path, "w").write(s)
+
+for p in glob.glob("assets/lt/*.glb.import"):
+    ubah(p, {"materials/storage": 0, "meshes/compress": 4270, "meshes/octahedral_compression": "false", "meshes/ensure_tangents": "false", "animation/import": "false"})
+for p in glob.glob("assets/karakter/*.glb.import"):
+    ubah(p, {"materials/storage": 0})
+for p in glob.glob("assets/lt/*.jpg.import"):
+    ubah(p, {"compress/mode": 1, "compress/lossy_quality": 0.92, "flags/repeat": 0})

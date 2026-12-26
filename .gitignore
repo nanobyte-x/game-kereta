@@ -2,3 +2,4 @@
 build/
 *.apk
 *.pck
+__pycache__/

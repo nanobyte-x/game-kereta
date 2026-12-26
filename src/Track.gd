@@ -13,8 +13,8 @@ var _seg := []                   # [s0, panjang, radius (0 lurus), posisi awal, 
 
 # stasiun: s = titik berhenti (tengah lokomotif)
 var stations := [
-	{"name": "Sukamaju", "s": 190.0},
-	{"name": "Mekarsari", "s": 0.0},
+	{"name": "Cemara", "s": 190.0},
+	{"name": "Pinus", "s": 0.0},
 ]
 var hill_start := 0.0
 var hill_end := 0.0
