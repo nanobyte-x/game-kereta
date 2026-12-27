@@ -396,7 +396,7 @@ func _update_model(t: Transform, tampak: bool, dt: float) -> void:
 func _cermin() -> void:
 	var c: Dictionary = train.info[2].cermin
 	cermin_vp = Viewport.new()
-	cermin_vp.size = Vector2(250, 640)
+	cermin_resolusi(564)
 	cermin_vp.render_target_update_mode = Viewport.UPDATE_DISABLED
 	add_child(cermin_vp)
 	cermin_cam = Camera.new()
@@ -419,6 +419,11 @@ func _cermin() -> void:
 	cermin_quad.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
 	cermin_quad.translation = Vector3(c.x, c.y, c.z + 0.004)
 	train.vehicles[2].node.add_child(cermin_quad)
+
+# tinggi viewport cermin; lebarnya mengikuti bentuk kaca supaya tidak gepeng
+func cermin_resolusi(tinggi: int) -> void:
+	var c: Dictionary = train.info[2].cermin
+	cermin_vp.size = Vector2(round(tinggi * c.w / c.h), tinggi)
 
 # hanya digambar bila cermin masuk layar
 func _cermin_terlihat() -> bool:

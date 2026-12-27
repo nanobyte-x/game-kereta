@@ -165,6 +165,7 @@ func _langit() -> void:
 	sun.light_color = _nilai_fase("matahari")
 	sun.light_energy = _nilai_fase("matahari_e")
 	night = _nilai_fase("malam")
+	langit.surya(sun.transform.basis.z, sun.light_color, clamp((night - 0.5) * 2.0, 0.0, 1.0))
 	var redup: Color = _nilai_fase("redup")
 	aset.set_redup(redup)
 	var terang := 1.22 if sim.cab_light else 1.0
@@ -184,14 +185,13 @@ func _waktu(dt: float) -> void:
 
 func _terapkan_gfx() -> void:
 	world.draw_far = [170.0, 260.0, 380.0][gfx_idx]
-	world.draw_sleeper = [90.0, 150.0, 260.0][gfx_idx]
-	world.draw_sleeper_dekat = [24.0, 40.0, 70.0][gfx_idx]
+	world.draw_sleeper_dekat = [14.0, 20.0, 28.0][gfx_idx]
 	world.draw_stone = [16.0, 30.0, 55.0][gfx_idx]
 	env.fog_depth_end = world.draw_far + 10.0
 	sun.shadow_enabled = gfx_idx == 2
 	salju.atur_jumlah([500, 900, 1400][gfx_idx])
 	layar3d.atur(gfx_idx)
-	pemain.cermin_vp.size = [Vector2(150, 384), Vector2(220, 564), Vector2(280, 718)][gfx_idx]
+	pemain.cermin_resolusi([384, 564, 718][gfx_idx])
 	hud.menu_info.gfx = GFX[gfx_idx]
 	hud.menu_info.peka = PEKA[peka_idx]
 	world.update_visibility(pemain.cam.global_transform.origin)

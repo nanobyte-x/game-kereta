@@ -15,15 +15,15 @@ const PINUS := [                       # tabrakan tambahan di luar toko: [x0, x1
 var track
 var mats
 var aset
-var chunks := []                  # {pos, node, dekat, jauh, stones}
+var chunks := []                  # {pos, node, dekat: [{node, pos}], stones}
 var petak_jauh := []              # {node, pos, r}: pohon, rumah, tiang
 var stasiun := []                 # {node, s, pintu: [], buka, tembok: []}
 var night_mats := []              # {mat, energy}
 var draw_far := 260.0
-var draw_sleeper := 150.0
-var draw_sleeper_dekat := 40.0
+var draw_sleeper_dekat := 20.0
 var draw_stone := 30.0
 var salju_mat: SpatialMaterial
+var _font_papan: DynamicFont
 
 func build(t, m, a) -> void:
 	track = t
@@ -36,7 +36,8 @@ func build(t, m, a) -> void:
 	salju_mat.normal_scale = 0.6
 	salju_mat.vertex_color_use_as_albedo = true
 	var asli := _mesh_of("res://assets/models/bantalan_unit.glb")
-	var bantalan := [_bantalan_dekat(asli), _bantalan_jauh(asli)]
+	var bantalan := _bantalan_dekat(asli)
+	var mat_balas := _mat_balas()
 	var mat_batu: Material = mats.shared("stone")
 	var batu := []
 	for i in 3:
@@ -44,7 +45,7 @@ func build(t, m, a) -> void:
 	var n := int(ceil(track.length / CHUNK))
 	var step: float = track.length / n
 	for i in n:
-		_chunk(i * step, step, i, bantalan, batu, mat_batu)
+		_chunk(i * step, step, i, bantalan, batu, mat_batu, mat_balas)
 	_ground()
 	for i in track.stations.size():
 		_station(i)
@@ -91,27 +92,44 @@ func _bantalan_dekat(asli: Mesh) -> ArrayMesh:
 	mesh.surface_set_material(mesh.get_surface_count() - 1, karat)
 	return mesh
 
-# dari jauh cukup baloknya saja
-func _bantalan_jauh(asli: Mesh) -> ArrayMesh:
-	var kayu: Material
-	for i in asli.get_surface_count():
-		if asli.surface_get_material(i).resource_name == "wood":
-			kayu = asli.surface_get_material(i)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_peti(st, Vector3(-1.0, -0.306, -0.11), Vector3(1.0, -0.176, 0.11))
-	st.generate_tangents()
-	var mesh := st.commit()
-	mesh.surface_set_material(0, kayu)
-	return mesh
+# Jalur balas dengan bantalan yang dilukis di tekstur. Balok bantalan 3D yang jauh
+# tipis-tipis sehingga rel tampak belang; tekstur ber-mipmap melebur halus.
+func _mat_balas() -> SpatialMaterial:
+	var img := Image.new()
+	img.create(64, 64, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	var salju := Color(0.53, 0.58, 0.68)
+	var kayu := Color(0.33, 0.27, 0.23)
+	img.lock()
+	for y in 64:
+		var v = (y + 0.5) / 64.0
+		var jarak = min(v, 1.0 - v) * 0.6            # meter dari tengah bantalan
+		for x in 64:
+			var u = (x + 0.5) / 64.0
+			var isi = clamp((0.12 - jarak) / 0.025, 0.0, 1.0)
+			if u < 0.09 or u > 0.91:
+				isi = 0.0
+			var n = rng.randf_range(-0.025, 0.025)
+			var w = salju.linear_interpolate(kayu, isi)
+			img.set_pixel(x, y, Color(w.r + n, w.g + n, w.b + n))
+	img.unlock()
+	var tex := ImageTexture.new()
+	tex.create_from_image(img, Texture.FLAG_MIPMAPS | Texture.FLAG_REPEAT | Texture.FLAG_FILTER | Texture.FLAG_ANISOTROPIC_FILTER)
+	var m := _flat(Color.white, 0.9)
+	m.albedo_texture = tex
+	return m
 
 # kotak tanpa sisi bawah
-func _peti(st: SurfaceTool, a: Vector3, b: Vector3) -> void:
+func _peti(st: SurfaceTool, a: Vector3, b: Vector3, col := Color.white, bawah := false) -> void:
 	var p := [Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z),
 		Vector3(a.x, b.y, a.z), Vector3(b.x, b.y, a.z), Vector3(b.x, b.y, b.z), Vector3(a.x, b.y, b.z)]
-	for f in [[7, 6, 5, 4], [3, 2, 6, 7], [1, 0, 4, 5], [2, 1, 5, 6], [0, 3, 7, 4]]:
+	var sisi := [[7, 6, 5, 4], [3, 2, 6, 7], [1, 0, 4, 5], [2, 1, 5, 6], [0, 3, 7, 4]]
+	if bawah:
+		sisi.append([0, 1, 2, 3])
+	for f in sisi:
 		var q := [p[f[0]], p[f[1]], p[f[2]], p[f[3]]]
-		quad(st, q, [Vector2(0, 0), Vector2(1, 0), Vector2(1, 0.3), Vector2(0, 0.3)], (q[1] - q[0]).cross(q[2] - q[0]).normalized())
+		quad(st, q, [Vector2(0, 0), Vector2(1, 0), Vector2(1, 0.3), Vector2(0, 0.3)], (q[1] - q[0]).cross(q[2] - q[0]).normalized(), col)
 
 # gerombol kerikil sepanjang 2,4 m: 14 batu x 8 segitiga
 func _batu_mesh(benih: int) -> ArrayMesh:
@@ -187,7 +205,7 @@ func _commit(st: SurfaceTool, mat: Material) -> ArrayMesh:
 	mesh.surface_set_material(0, mat)
 	return mesh
 
-func _chunk(s0: float, len_: float, idx: int, bantalan: Array, batu: Array, mat_batu: Material) -> void:
+func _chunk(s0: float, len_: float, idx: int, bantalan: Mesh, batu: Array, mat_batu: Material, mat_balas: Material) -> void:
 	var seg := 2.0
 	var n := int(ceil(len_ / seg))
 	var mid: Vector3 = track.pos(s0 + len_ / 2.0)
@@ -203,8 +221,10 @@ func _chunk(s0: float, len_: float, idx: int, bantalan: Array, batu: Array, mat_
 	var rust := SurfaceTool.new()
 	var shine := SurfaceTool.new()
 	var base := SurfaceTool.new()
-	for st in [rust, shine, base]:
+	var balas := SurfaceTool.new()
+	for st in [rust, shine, base, balas]:
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var v_awal = floor(s0 / 0.6)
 	for i in n:
 		var sa = s0 + len_ * i / n
 		var sb = s0 + len_ * (i + 1) / n
@@ -244,25 +264,32 @@ func _chunk(s0: float, len_: float, idx: int, bantalan: Array, batu: Array, mat_
 			var d: Vector3 = xs[1][k]
 			var v0 = sa / 1.2
 			var v1 = sb / 1.2
-			var warna := Color(0.62, 0.65, 0.72) if k == 2 else Color.white
-			quad(base, [a, b, c, d], [Vector2(us[k], v0), Vector2(us[k + 1], v0), Vector2(us[k + 1], v1), Vector2(us[k], v1)],
-				Vector3.ZERO, warna)
-	for pair in [[rust, mats.shared("rust")], [shine, mats.shared("shine")], [base, salju_mat]]:
+			if k == 2:                                # jalur rel: satu bantalan tiap 0,6 m
+				var w0 = sa / 0.6 - v_awal
+				var w1 = sb / 0.6 - v_awal
+				quad(balas, [a, b, c, d], [Vector2(0, w0), Vector2(1, w0), Vector2(1, w1), Vector2(0, w1)])
+			else:
+				quad(base, [a, b, c, d], [Vector2(us[k], v0), Vector2(us[k + 1], v0), Vector2(us[k + 1], v1), Vector2(us[k], v1)])
+	for pair in [[rust, mats.shared("rust")], [shine, mats.shared("shine")], [base, salju_mat], [balas, mat_balas]]:
 		var mi := MeshInstance.new()
 		mi.mesh = _commit(pair[0], pair[1])
 		mi.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
 		node.add_child(mi)
 
-	# bantalan: rinci untuk yang dekat, balok polos untuk yang jauh
+	# bantalan 3D hanya di dekat kamera, dipotong per 16 m
 	var first := ceil(s0 / 0.6)
 	var count := int(ceil((s0 + len_) / 0.6) - first)
-	var daftar := []
+	var potong := [[], [], []]
 	for i in count:
-		var t: Transform = track.xform((first + i) * 0.6)
+		var s: float = (first + i) * 0.6
+		var t: Transform = track.xform(s)
 		t.origin -= mid
-		daftar.append(t)
-	var dekat := _pasang(node, _gabung(bantalan[0], daftar))
-	var jauh := _pasang(node, _gabung(bantalan[1], daftar))
+		potong[int(clamp((s - s0) / len_ * 3.0, 0, 2))].append(t)
+	var dekat := []
+	for j in 3:
+		if not potong[j].empty():
+			var tengah: Vector3 = track.pos(s0 + len_ * (j + 0.5) / 3.0)
+			dekat.append({"node": _pasang(node, _gabung(bantalan, potong[j])), "pos": tengah})
 
 	# batu balas yang masih menyembul
 	var st := SurfaceTool.new()
@@ -275,16 +302,15 @@ func _chunk(s0: float, len_: float, idx: int, bantalan: Array, batu: Array, mat_
 	var mesh := st.commit()
 	mesh.surface_set_material(0, mat_batu)
 	var kerikil := _pasang(node, mesh)
-	chunks.append({"pos": mid, "node": node, "dekat": dekat, "jauh": jauh, "stones": kerikil})
+	chunks.append({"pos": mid, "node": node, "dekat": dekat, "stones": kerikil})
 
 func update_visibility(p: Vector3) -> void:
 	var setengah := CHUNK * 0.5
 	for c in chunks:
 		var d: float = p.distance_to(c.pos)
 		c.node.visible = d < draw_far + setengah
-		var rinci := d < draw_sleeper_dekat + setengah
-		c.dekat.visible = rinci
-		c.jauh.visible = not rinci and d < draw_sleeper + setengah
+		for b in c.dekat:
+			b.node.visible = p.distance_to(b.pos) < draw_sleeper_dekat + 8.0
 		c.stones.visible = d < draw_stone + setengah
 	var datar := Vector2(p.x, p.z)
 	for c in petak_jauh:
@@ -351,7 +377,7 @@ func _station(i: int) -> void:
 	var pintu := []
 	for n in aset.semua(dalam):
 		if n.name.begins_with("Papan_"):
-			n.visible = n.name == "Papan_" + st.name
+			n.visible = false                   # diganti papan buatan _papan_nama
 		elif n.name == "Pintu_Toko_A":
 			pintu.append({"node": n, "geser": Vector3(0, 0, 0.63), "awal": n.translation})
 		elif n.name == "Pintu_Toko_B":
@@ -371,7 +397,47 @@ func _station(i: int) -> void:
 	toko.light_energy = 0.8
 	toko.light_cull_mask = aset.LAPIS_PEMAIN
 	root.add_child(toko)
+	_papan_nama(root, st.name)
 	stasiun.append({"node": root, "isi": isi, "s": st.s, "nama": st.name, "data": data, "pintu": pintu, "buka": 0.0})
+
+# Papan nama stasiun di peron. Teksnya dibuat saat jalan (bisa nama apa saja);
+# papan hasil bake dulu saling menimpa sehingga tampil hitam polos.
+func _papan_nama(root: Spatial, nama: String) -> void:
+	if _font_papan == null:
+		_font_papan = DynamicFont.new()
+		_font_papan.font_data = load("res://assets/font/DejaVuSans-Bold.ttf")
+		_font_papan.size = 96
+		_font_papan.use_filter = true
+		_font_papan.use_mipmaps = true
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rangka := Color(0.16, 0.17, 0.19)
+	_peti(st, Vector3(-5.34, 3.14, -5.25), Vector3(-5.26, 3.86, -1.75), rangka, true)
+	_peti(st, Vector3(-5.35, 3.2, -5.19), Vector3(-5.25, 3.8, -1.81), Color(0.07, 0.33, 0.29), true)
+	_peti(st, Vector3(-5.353, 3.25, -5.1), Vector3(-5.247, 3.27, -1.9), Color(0.9, 0.93, 0.9), true)
+	for z in [-5.0, -2.0]:
+		_peti(st, Vector3(-5.345, 1.25, z - 0.045), Vector3(-5.255, 3.14, z + 0.045), rangka)
+	st.generate_tangents()
+	var m := _flat(Color.white, 0.8)
+	m.vertex_color_use_as_albedo = true
+	var mesh := st.commit()
+	mesh.surface_set_material(0, m)
+	root.add_child(_mesh_diam(mesh))
+	for sisi in [1, -1]:
+		var l := Label3D.new()
+		l.font = _font_papan
+		l.text = nama.to_upper()
+		l.pixel_size = min(0.0045, 3.0 / _font_papan.get_string_size(l.text).x)
+		l.double_sided = false
+		l.translation = Vector3(-5.3 + 0.064 * sisi, 3.53, -3.5)
+		l.rotation_degrees = Vector3(0, 90 * sisi, 0)
+		root.add_child(l)
+
+func _mesh_diam(mesh: Mesh) -> MeshInstance:
+	var mi := MeshInstance.new()
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 # indeks stasiun yang dekat dengan jarak s, atau -1
 func stasiun_dekat(s: float, batas := 70.0) -> int:

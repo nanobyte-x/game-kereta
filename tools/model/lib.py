@@ -61,14 +61,10 @@ def font(sz):
 def make_textures():
     if os.path.exists(f"{TEX}/decal.png"): return
     n = 1024
-    # cat: putih sedikit kotor, garis kotoran vertikal, cuil cat
-    a, st, c = fnoise(n, 1.8, seed=1), fnoise(n, 1.2, 1, 18, 2), fnoise(n, 0.5, seed=3)
-    col = np.ones((n, n, 3)) * 236 + (c - 0.5)[..., None] * 16
-    col = mix(col, [168, 156, 140], smooth(0.55, 0.95, st) * 0.5)
-    col = mix(col, [190, 182, 170], smooth(0.55, 0.9, a) * 0.45)
-    chip = smooth(0.86, 0.92, fnoise(n, 0.9, seed=4)) * smooth(0.55, 0.75, a)
-    col = mix(col, [110, 82, 62], chip)
-    _pbr("cat", col, c * 0.15 - chip * 0.5, 1.2, 0.34 + 0.3 * smooth(0.4, 0.9, st) + 0.2 * chip, 0.0)
+    # cat: putih bersih, hanya bintik halus (tanpa noda, garis kotoran, atau cat terkelupas)
+    c = fnoise(n, 0.5, seed=3)
+    col = np.ones((n, n, 3)) * 242 + (c - 0.5)[..., None] * 6
+    _pbr("cat", col, c * 0.08, 1.2, 0.36, 0.0)
     # baja gelap
     a, b, c = fnoise(n, 1.8, seed=11), fnoise(n, 1.1, seed=12), fnoise(n, 0.5, seed=13)
     col = mix(np.ones((n, n, 3)) * [116, 112, 108], [150, 140, 128], a)

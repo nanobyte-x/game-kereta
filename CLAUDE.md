@@ -4,15 +4,18 @@ Game Android (Godot **3.5.2**, GLES2, GDScript). Survival di dunia beku; kereta 
 Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 
 ## Status (27 Des 2026)
-- Versi **0.4** di `main` (artifact `last-train-apk`).
-- 0.4 memperbaiki: salju tembus gedung/atap/gerbong, karakter hilang saat duduk dilihat dari depan, rongga
-  tembus di sambungan gerbong + kaca pintu geser yang tertinggal, dan mengoptimalkan FPS.
-- Target dari pengguna: **minimal 25-30+ FPS di Ringan, Sedang, dan Tinggi** di HP Android. Versi 0.3 hanya
-  9-12 FPS. Hasil 0.4 di HP **belum diketahui** (menunggu laporan angka "FPS  p" di kanan atas).
+- Versi **0.5** di `main` (artifact `last-train-apk`).
+- 0.5 (tahap 1 dari `ROADMAP.md`): tembok gerbong/kabin putih bersih tanpa noda (`tekstur.py` `bersih.jpg`),
+  daun pintu dalam bersih, cat luar bersih, cermin lebih sempit, termos biru di meja masinis digeser ke kiri,
+  papan perkakas baru (`tools/model/perkakas.py`), rel tidak belang (bantalan jauh dilukis di tekstur),
+  matahari & bulan di langit (`Langit.gd`), papan nama stasiun dibuat di Godot (hasil bake lama hitam karena
+  dua papan saling menimpa).
+- Target dari pengguna: **minimal 25-30+ FPS di Ringan, Sedang, dan Tinggi** di HP Android. 0.3 hanya 9-12 FPS;
+  0.4 terukur 22-40 FPS di 400-467p (laporan dari HP pengguna).
 - Ada di game: 3 gerbong (kabin, genset, tempat tinggal), 2 stasiun + minimarket, karakter orang pertama/ketiga,
   cermin, angkat/putar/taruh barang, Otomatis, Stop 10 detik, Makan/Minum, durasi waktu, ikon.
-- Belum ada: status lapar/haus/suhu, inventory, crafting, rarity loot, badai besar, musuh, tingkat kesulitan,
-  pantulan di kaca jendela dan air.
+- Belum ada: lihat `ROADMAP.md`; juga status lapar/haus/suhu, crafting, rarity loot, badai besar, musuh, tingkat
+  kesulitan, pantulan di kaca jendela dan air.
 
 ## Performa (GLES2)
 - Tiap instance MultiMesh / partikel = 1 draw call. Jangan pakai untuk benda kecil yang banyak; gabung jadi
@@ -50,5 +53,8 @@ Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 - `:=` sering gagal parse di 3.5; pakai `=`.
 - Cermin: jangan `render_target_v_flip` bersama frustum offset (mesh terpotong); balik lewat UV.
 - Artifact GitHub tidak bisa diunduh dari sesi cloud. Cek paket dengan `--export-pack` lalu `--main-pack`.
+- Dua objek bake di tempat yang sama (misalnya dua papan nama) saling menutupi dan tampil hitam.
+- `lib.make_textures()` dilewati bila `tools/model/tex/decal.png` ada. `assets/tex/cat_*.jpg` = hasilnya
+  diperkecil ke 512.
 - Kunci debug APK disimpan di cache Actions (`debug-keystore-v1`). Kalau cache hilang, APK baru tidak bisa
   menimpa yang lama (harus uninstall dulu).

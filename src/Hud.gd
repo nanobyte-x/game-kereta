@@ -34,7 +34,7 @@ var levers := {}
 var _tombol := []                   # tombol yang sedang tampil
 
 const HELP := [
-	"LAST TRAIN  v0.4",
+	"LAST TRAIN  v0.5",
 	"Kiri bawah: geser untuk jalan (geser jauh = lari). Kanan: geser untuk melihat.",
 	"Arahkan tanda + ke barang, TAHAN tombol tangan 1,5 detik untuk mengangkat.",
 	"Saat memegang: putar, guling, TARUH. Makanan / minuman bisa langsung dipakai.",

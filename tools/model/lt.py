@@ -29,9 +29,11 @@ def mat(nama, tex=None, rgb=(255, 255, 255), rough=0.75, emit=None, kuat=0.0, al
     SPEC[nama] = dict(tex=tex, color=lin(rgb), rough=rough, emit=None if emit is None else lin(emit), kuat=kuat, alpha=alpha)
     return nama
 
-mat("dinding", "logam.jpg", (178, 170, 156), 0.6)
-mat("dinding2", "logam.jpg", (128, 122, 112), 0.55)
-mat("plafon", "logam.jpg", (160, 152, 138), 0.65)
+mat("dinding", "bersih.jpg", (238, 238, 236), 0.6)
+mat("dinding2", "bersih.jpg", (222, 224, 224), 0.55)
+mat("plafon", "bersih.jpg", (232, 232, 230), 0.65)
+mat("papan_alat", "polos.jpg", (64, 78, 88), 0.8)
+mat("pintu", "bersih.jpg", (200, 205, 208), 0.5)          # daun pintu bersih
 mat("rangka", "baja.jpg", (92, 90, 88), 0.5)
 mat("gelap", "baja.jpg", (48, 48, 52), 0.55)
 mat("hitam", "polos.jpg", (24, 24, 26), 0.45)
@@ -120,7 +122,7 @@ def _bmat(nama, gambar):
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     _bm.clear()
-    if not os.path.exists(f"{TEX}/polos.jpg"):
+    if not os.path.exists(f"{TEX}/bersih.jpg"):
         tekstur.buat()
 
 # ------------------------------------------------------------------ objek

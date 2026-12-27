@@ -26,6 +26,12 @@ def buat():
     m = mix(m, (120, 104, 88), smooth(0.62, 0.95, st) * 0.45)
     m = mix(m, (108, 76, 54), smooth(0.86, 0.94, fnoise(n, 0.9, seed=9)) * smooth(0.5, 0.8, fnoise(n, 1.8, seed=10)) * 0.8)
     save(m, "logam.jpg")
+    # dinding gerbong: putih bersih, hanya sambungan panel yang tipis (tanpa noda)
+    y, x = np.mgrid[0:n, 0:n]
+    w = np.ones((n, n, 3)) * (238, 238, 236) + ((fnoise(n, 0.5, seed=4) - 0.5) * 5)[..., None]
+    w = mix(w, (196, 198, 200), ((x % 512) < 4).astype(float) * 0.7)
+    w = mix(w, (252, 252, 252), (((x - 4) % 512) < 3).astype(float) * 0.8)
+    save(w, "bersih.jpg")
     # papan kayu
     y, x = np.mgrid[0:n, 0:n]
     g = fnoise(n, 1.4, 14, 1, 12)

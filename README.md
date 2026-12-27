@@ -1,7 +1,7 @@
 # Last Train
 
 Game kereta bertahan hidup di dunia beku tahun 2080, untuk Android (Godot 3.5, GLES2).
-Versi **0.3** adalah tahap pertama: kereta tiga gerbong yang bisa dijelajahi, dunia bersalju, dan dasar interaksi.
+Versi **0.5**: kereta tiga gerbong yang bisa dijelajahi, dunia bersalju, dan dasar interaksi. Rencana berikutnya ada di [ROADMAP.md](ROADMAP.md).
 
 ## Ambil APK
 1. Buka tab **Actions** di GitHub, pilih jalankan **Build APK** yang paling baru (centang hijau).

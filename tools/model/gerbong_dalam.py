@@ -4,6 +4,7 @@ import math, random, sys
 import numpy as np
 from lt import *
 import perabot
+import perkakas
 
 HW = 1.5                    # setengah lebar dalam
 ZW = F + 2.05               # tinggi dinding tegak
@@ -103,7 +104,7 @@ def pintu_dalam(k, nama, y, arah):
     """Pintu geser antar gerbong (objek terpisah, bergeser ke +x saat terbuka)."""
     m = Mesh(nama)
     for x0, x1, z0, z1 in ((-0.47, 0.47, F, F + 1.2), (-0.47, -0.22, F + 1.2, F + 1.75), (0.22, 0.47, F + 1.2, F + 1.75), (-0.47, 0.47, F + 1.75, F + 2.02)):
-        kotak(m, x0, x1, y - 0.025, y + 0.025, z0, z1, "rangka", bevel=0.008)
+        kotak(m, x0, x1, y - 0.025, y + 0.025, z0, z1, "pintu", bevel=0.008)
     for yy in (y - 0.03, y + 0.03):
         bingkai(m, [V(-0.22, yy, F + 1.2), V(0.22, yy, F + 1.2), V(0.22, yy, F + 1.75), V(-0.22, yy, F + 1.75)], 0.02, "gelap")
         m.tube([(-0.36, yy + (yy - y) * 0.8, F + 0.9), (-0.36, yy + (yy - y) * 0.8, F + 1.2)], 0.016, "baja", n=6)
@@ -114,7 +115,7 @@ def pintu_samping(k, nama, sx, ya, yb):
     """Pintu luar: engsel di tepi ya; Godot memutarnya ke luar."""
     x = sx * (HW + 0.085)
     m = Mesh(nama, origin=(sx * (HW + 0.085), ya, F))
-    m.wall(lambda y, z: (x - sx * 0.03, y, z), [ya, yb], [F, F + 2.0], [(ya + 0.2, yb - 0.2, F + 1.15, F + 1.7)], (1, 1, 1), V(-sx, 0, 0), mat="rangka", step=(1, 1))
+    m.wall(lambda y, z: (x - sx * 0.03, y, z), [ya, yb], [F, F + 2.0], [(ya + 0.2, yb - 0.2, F + 1.15, F + 1.7)], (1, 1, 1), V(-sx, 0, 0), mat="pintu", step=(1, 1))
     m.wall(lambda y, z: (x + sx * 0.04, y, z), [ya, yb], [F, F + 2.0], [(ya + 0.2, yb - 0.2, F + 1.15, F + 1.7)], (1, 1, 1), V(sx, 0, 0), mat="dinding2", step=(1, 1))
     for dx in (-0.035, 0.045):
         bingkai(m, [V(x + sx * dx, ya + 0.2, F + 1.15), V(x + sx * dx, yb - 0.2, F + 1.15), V(x + sx * dx, yb - 0.2, F + 1.7), V(x + sx * dx, ya + 0.2, F + 1.7)], 0.02, "karet")
@@ -127,7 +128,7 @@ def pintu_samping(k, nama, sx, ya, yb):
     k.m.poly([(sx * HW, ya, F + 2.0), (sx * (HW + 0.14), ya, F + 2.0), (sx * (HW + 0.14), yb, F + 2.0), (sx * HW, yb, F + 2.0)], "gelap", out=V(0, 0, -1))
     kotak(k.m, *sorted((sx * HW, sx * (HW + 0.14))), ya, yb, F - 0.03, F + 0.004, "rangka")
 
-def lampu_plafon(k, ys, watt=24, warna=(255, 196, 128)):
+def lampu_plafon(k, ys, watt=24, warna=(255, 234, 212)):
     for y in ys:
         kotak(k.m, -0.27, 0.27, y - 0.16, y + 0.16, ZT - 0.05, ZT + 0.01, "rangka", bevel=0.012)
         k.m.poly([(-0.22, y - 0.12, ZT - 0.052), (0.22, y - 0.12, ZT - 0.052), (0.22, y + 0.12, ZT - 0.052), (-0.22, y + 0.12, ZT - 0.052)], "e_lampu", out=V(0, 0, -1))
@@ -209,7 +210,7 @@ def tinggal():
     papan(m, (HW - 0.025, -1.25, F + 1.4), (0, -1, 0), (0, 0, 1), 0.45, 0.6, "poster2")
     # cermin di dinding depan kanan (permukaan cermin dibuat di Godot)
     yc = k.y1 - 0.03
-    bingkai(m, [V(0.66, yc, F + 0.22), V(1.34, yc, F + 0.22), V(1.34, yc, F + 1.9), V(0.66, yc, F + 1.9)], 0.038, "kayu")
+    bingkai(m, [V(0.79, yc, F + 0.22), V(1.21, yc, F + 0.22), V(1.21, yc, F + 1.9), V(0.79, yc, F + 1.9)], 0.03, "kayu")
     # apar
     apar(m, -0.68, k.y1 - 0.14, F + 0.85)
     # lentera dinding
@@ -221,8 +222,8 @@ def tinggal():
     lampu_titik((HW - 0.45, 0.6, F + 1.25), 6, (255, 190, 110))   # lampu meja
     lampu_titik((-HW + 0.42, -1.9, F + 0.75), 4)          # lentera meja peti
     lampu_plafon(k, (-2.6, 0.0, 2.6), 17)
-    selesai(k, (150, 168, 206), 1.6, 1.35)
-    cermin = {"x": 1.0, "y": F + 1.06, "z": round(-(k.y1 - 0.035), 3), "w": 0.64, "h": 1.64}
+    selesai(k, (176, 190, 220), 1.6, 1.12)
+    cermin = {"x": 1.0, "y": F + 1.06, "z": round(-(k.y1 - 0.035), 3), "w": 0.38, "h": 1.64}
     # posisi awal barang: [id, x, y_maju, tinggi_dari_lantai, putar_derajat]
     awal = [
         ["karpet", 0.0, -0.7, 0.0, 0], ["ranjang", -1.0, -0.45, 0.0, 0], ["sofa", -1.08, -3.05, 0.0, 0],
@@ -307,17 +308,7 @@ def genset():
     m.cyl((-0.585, -2.1, cz + 0.12), (-0.55, -2.1, cz + 0.12), 0.09, "gelap", n=18)
     m.cyl((-0.552, -2.1, cz + 0.12), (-0.545, -2.1, cz + 0.12), 0.075, "kertas", n=18)
     m.tube([(-0.542, -2.1, cz + 0.12), (-0.542, -2.14, cz + 0.16)], 0.005, "merah", n=4)
-    # --- papan perkakas (kiri tengah)
-    x = -HW + 0.02
-    kotak(m, x - 0.02, x, -0.1, 1.2, F + 0.85, F + 1.75, "kayu_tua", bevel=0.008)
-    for i, yy in enumerate((0.08, 0.28, 0.46)):            # kunci pas
-        L = 0.42 - i * 0.07
-        m.tube([(x + 0.02, yy, F + 1.6), (x + 0.02, yy, F + 1.6 - L)], 0.018, "baja", n=6)
-        for z in (F + 1.62, F + 1.58 - L):
-            m.tube([(x + 0.02, yy + 0.045 * math.cos(t), z + 0.045 * math.sin(t)) for t in np.linspace(0.5, 5.7, 9)], 0.013, "baja", n=5)
-    m.tube([(x + 0.025, 0.75, F + 1.62), (x + 0.025, 0.75, F + 1.25)], 0.022, "kayu", n=8)
-    kotak(m, x, x + 0.06, 0.66, 0.86, F + 1.58, F + 1.67, "gelap", bevel=0.01)
-    m.tube([(x + 0.025, 1.02 + 0.09 * math.cos(t), F + 1.45 + 0.09 * math.sin(t)) for t in np.linspace(0, 6.28, 17)], 0.016, "karet", n=6)
+    perkakas.papan(m, -HW)                              # papan perkakas (kiri tengah)
     kotak(m, -HW, -HW + 0.34, -0.05, 1.15, F + 0.76, F + 0.8, "rangka")               # meja kerja kecil
     kotak(m, -HW + 0.03, -HW + 0.28, 0.1, 0.5, F + 0.8, F + 0.98, "merah", bevel=0.025)
     for yy in (0.0, 1.1):
@@ -357,8 +348,8 @@ def genset():
             t = i * 1.5708
             m.tube([p + V(0.07 * math.cos(t), 0.07 * math.sin(t), -0.01), p + V(0.07 * math.cos(t), 0.07 * math.sin(t), 0.11)], 0.006, "gelap", n=4)
         lampu_titik(tuple(p + V(-sx * 0.08, 0, 0.02)), 7, (255, 186, 110))
-    lampu_plafon(k, (-2.2, 0.45), 20, (255, 214, 170))
-    selesai(k, (150, 168, 206), 1.2, 1.3)
+    lampu_plafon(k, (-2.2, 0.45), 20, (255, 238, 218))
+    selesai(k, (176, 190, 220), 1.2, 1.1)
     for b in ([0.40, 1.5, -2.15, 0.95], [0.93, 1.5, 1.33, 2.97], [-1.5, -0.56, -3.05, -1.55], [-1.5, -1.14, -0.05, 1.18], [-1.5, -1.3, 1.45, 2.2]):
         k.blok(b[0], b[1], b[2], b[3])
     return k, {"tembok": k.tembok, "pintu_depan": [0.0, -(k.y1 + 0.06)], "pintu_belakang": [0.0, -(k.y0 - 0.06)],
@@ -482,7 +473,7 @@ def kabin():
         kotak(m, x - 0.26, x + 0.26, 2.41, 2.425, F + 1.84, F + 1.93, "kain_abu")
     for dx, mt in ((-1.3, "hitam"), (-1.2, "karet")):
         m.tube([(dx, 2.3, F + 0.86), (dx + 0.05, 2.45, F + 1.2), (dx - 0.05, 2.45, F + 1.6), (dx + 0.1, 2.4, ZW)], 0.012, mt, n=5)
-    m.lathe((-0.8, 2.12, F + 0.86), (0, 0, 1), [(0, 0), (0, 0.045), (0.14, 0.047), (0.16, 0.03), (0.2, 0.028), (0.2, 0)], 14, "biru")
+    m.lathe((-1.34, 2.12, F + 0.86), (0, 0, 1), [(0, 0), (0, 0.045), (0.14, 0.047), (0.16, 0.03), (0.2, 0.028), (0.2, 0)], 14, "biru")
     m.box((0.45, 1.99, F + 0.869), (0.2, 0.15, 0.008), "kertas", rot=np.array([[0.96, -0.28, 0], [0.28, 0.96, 0], [0, 0, 1]]))
     kotak(m, -0.45, 0.45, 0.45, 1.6, F, F + 0.012, "karet")
     for x in (-0.3, 0.3):
@@ -494,7 +485,7 @@ def kabin():
     m.box((1.4, -1.0, F + 1.42), (0.1, 0.46, 0.62), "kain_coklat", bevel=0.05)     # jaket digantung
     for y_ in (-1.16, -0.84):
         m.box((1.4, y_, F + 1.34), (0.09, 0.12, 0.5), "kain_coklat", bevel=0.04)
-    lampu_plafon(k, (-1.3, 0.5), 15, (255, 210, 165))
+    lampu_plafon(k, (-1.3, 0.5), 15, (255, 236, 214))
     # --- tuas (objek terpisah, origin di poros)
     def tuas(nama, x, y, z, warna_kepala, t_bar=False, tinggi=0.22):
         t = Mesh(nama, origin=(x, y, z))
@@ -516,7 +507,7 @@ def kabin():
         r.tube([c, c + V(0.17 * math.cos(t), 0, 0.17 * math.sin(t))], 0.013, "gelap", n=6)
     r.cyl(c + V(0, -0.02, 0), c + V(0, 0.05, 0), 0.045, "baja", n=12)
     k.tambahan.append(r)
-    selesai(k, (176, 196, 230), 1.5, 1.3)
+    selesai(k, (186, 202, 232), 1.5, 1.1)
     for b in ([-1.5, 1.5, 1.86, 2.5], [-0.33, 0.33, 0.66, 1.26], [-1.3, -0.72, -2.5, -2.34], [1.26, 1.5, -2.42, -2.18]):
         k.blok(b[0], b[1], b[2], b[3])
     info = {"tembok": k.tembok, "pintu_belakang": [0.0, -(k.y0 - 0.06)], "pintu_luar": {"z0": 1.0, "z1": 1.95},
