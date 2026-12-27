@@ -57,8 +57,9 @@ func build(t, m, a, sim, font_path: String) -> void:
 		vehicles.append(v)
 		for n in aset.semua(dalam):
 			if n.name in ["Pintu_Depan", "Pintu_Belakang"]:
-				var zz: float = c.z + (data.pintu_depan[1] if n.name == "Pintu_Depan" else data.pintu_belakang[1])
-				pintu_geser.append({"node": n, "z": zz, "buka": 0.0, "awal": n.translation})
+				var bidang: float = data.pintu_depan[1] if n.name == "Pintu_Depan" else data.pintu_belakang[1]
+				pintu_geser.append({"node": n, "z": c.z + bidang, "buka": 0.0, "awal": n.translation})
+				_kaca_ikut_pintu(dalam, n, bidang)
 			elif n.name == "Pintu_Luar":
 				pintu_samping.append({"node": n})
 			elif n.name.begins_with("Tuas_"):
@@ -73,6 +74,114 @@ func build(t, m, a, sim, font_path: String) -> void:
 		root.add_child(l)
 	_kabin(sim, font_path)
 	_lampu_depan()
+	_sambungan()
+
+# ---------------------------------------------------------------- sambungan & kaca pintu
+func _relatif(n: Spatial, akar: Node) -> Transform:
+	var t := n.transform
+	var p := n.get_parent()
+	while p != akar:
+		t = p.transform * t
+		p = p.get_parent()
+	return t
+
+# Kaca jendela pintu geser tergabung dalam mesh kaca ruangan, jadi dulu tertinggal
+# melayang saat pintu bergeser. Pindahkan segitiganya menjadi anak pintu.
+func _kaca_ikut_pintu(dalam: Spatial, pintu: Spatial, bidang: float) -> void:
+	for n in aset.semua(dalam):
+		if not (n is MeshInstance) or n.material_override != aset._kaca:
+			continue
+		var t: Transform = _relatif(n, dalam)
+		var a: Array = n.mesh.surface_get_arrays(0)
+		var v: PoolVector3Array = a[Mesh.ARRAY_VERTEX]
+		var idx = a[Mesh.ARRAY_INDEX]
+		var total: int = idx.size() if idx else v.size()
+		var tetap := PoolVector3Array()
+		var pindah := PoolVector3Array()
+		var ke_pintu: Transform = _relatif(pintu, dalam).affine_inverse() * t
+		for i in range(0, total, 3):
+			var tri := []
+			var di_pintu := true
+			for k in 3:
+				var q: Vector3 = v[idx[i + k] if idx else i + k]
+				tri.append(q)
+				var w: Vector3 = t.xform(q)
+				if abs(w.x) > 0.25 or abs(w.z - bidang) > 0.03 or w.y < F + 1.15 or w.y > F + 1.8:
+					di_pintu = false
+			for q in tri:
+				if di_pintu:
+					pindah.append(ke_pintu.xform(q))
+				else:
+					tetap.append(q)
+		if pindah.size() == 0:
+			continue
+		n.mesh = _mesh_polos(tetap)
+		var kaca := MeshInstance.new()
+		kaca.mesh = _mesh_polos(pindah)
+		kaca.material_override = aset._kaca
+		kaca.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+		pintu.add_child(kaca)
+
+func _mesh_polos(v: PoolVector3Array) -> ArrayMesh:
+	var m := ArrayMesh.new()
+	if v.size() > 0:
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = v
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return m
+
+# Lorong karet tertutup antar gerbong. Tanpa ini rongga di antara dinding dalam
+# dan badan luar terbuka, sehingga terlihat tembus ke langit di samping pintu.
+func _sambungan() -> void:
+	var mat := SpatialMaterial.new()
+	mat.flags_unshaded = true
+	mat.vertex_color_use_as_albedo = true
+	mat.params_cull_mode = SpatialMaterial.CULL_DISABLED
+	for g in [[0, 1, 2.5, 3.45], [1, 2, 9.75, 10.65]]:
+		var tengah: float = (g[2] + g[3]) * 0.5
+		_lorong(g[0], g[2] - CARS[g[0]].z, 1.0, tengah - g[2] + 0.06, mat)
+		_lorong(g[1], g[3] - CARS[g[1]].z, -1.0, g[3] - tengah + 0.06, mat)
+
+# z0: bidang dinding dalam (lokal gerbong), arah: ke luar gerbong
+func _lorong(i: int, z0: float, arah: float, panjang: float, mat: Material) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var x := 0.478
+	var atas := F + 2.028
+	var bawah := F - 0.006
+	var gelap := Color(0.055, 0.055, 0.062)
+	var lipat := Color(0.095, 0.095, 0.105)
+	# lipatan karet: dinding kiri-kanan & langit-langit berselang-seling
+	var d := 0.0
+	var n := 0
+	while d < panjang:
+		var e: float = min(panjang, d + 0.07)
+		var w := lipat if n % 2 == 0 else gelap
+		for sx in [-1.0, 1.0]:
+			# sisi +x diberi celah untuk daun pintu geser
+			var mulai: float = max(d, 0.12) if sx > 0 else d
+			if mulai < e:
+				_bidang(st, [Vector3(sx * x, bawah, z0 + arah * mulai), Vector3(sx * x, bawah, z0 + arah * e),
+					Vector3(sx * x, atas, z0 + arah * e), Vector3(sx * x, atas, z0 + arah * mulai)], w)
+		_bidang(st, [Vector3(-x, atas, z0 + arah * d), Vector3(x, atas, z0 + arah * d), Vector3(x, atas, z0 + arah * e), Vector3(-x, atas, z0 + arah * e)], w)
+		d = e
+		n += 1
+	_bidang(st, [Vector3(-x, bawah, z0), Vector3(x, bawah, z0), Vector3(x, bawah, z0 + arah * panjang), Vector3(-x, bawah, z0 + arah * panjang)], gelap)
+	# penutup rongga di balik dinding dalam
+	var zz := z0 + arah * 0.135
+	for sx in [-1.0, 1.0]:
+		_bidang(st, [Vector3(sx * x, bawah, zz), Vector3(sx * 1.5, bawah, zz), Vector3(sx * 1.5, F + 2.1, zz), Vector3(sx * x, F + 2.1, zz)], gelap)
+	var mi := MeshInstance.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+	vehicles[i].node.add_child(mi)
+
+func _bidang(st: SurfaceTool, p: Array, warna: Color) -> void:
+	for k in [0, 1, 2, 0, 2, 3]:
+		st.add_color(warna)
+		st.add_vertex(p[k])
 
 # ---------------------------------------------------------------- kabin
 func _kabin(sim, font_path: String) -> void:

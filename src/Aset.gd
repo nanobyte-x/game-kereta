@@ -2,6 +2,7 @@ extends Reference
 # Pemuat aset: model hasil bake (tanpa lampu, tekstur sudah berisi cahaya), JSON, dan bentuk bantu.
 
 const LAPIS_PEMAIN := 1 << 10      # lapis render khusus karakter
+const LAPIS_SALJU := 1 << 12       # salju: tidak ikut digambar di cermin
 
 var _dalam := {}                    # nama tekstur -> material
 var _kaca: SpatialMaterial

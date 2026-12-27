@@ -4,13 +4,25 @@ Game Android (Godot **3.5.2**, GLES2, GDScript). Survival di dunia beku; kereta 
 Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 
 ## Status (27 Des 2026)
-- Versi **0.3** sudah di `main`, build APK sukses (artifact `last-train-apk`, APK ±41 MB).
-- Ada di 0.3: 3 gerbong (kabin, genset, tempat tinggal), 2 stasiun + minimarket, karakter orang pertama/ketiga,
+- Versi **0.4** di `main` (artifact `last-train-apk`).
+- 0.4 memperbaiki: salju tembus gedung/atap/gerbong, karakter hilang saat duduk dilihat dari depan, rongga
+  tembus di sambungan gerbong + kaca pintu geser yang tertinggal, dan mengoptimalkan FPS.
+- Target dari pengguna: **minimal 25-30+ FPS di Ringan, Sedang, dan Tinggi** di HP Android. Versi 0.3 hanya
+  9-12 FPS. Hasil 0.4 di HP **belum diketahui** (menunggu laporan angka "FPS  p" di kanan atas).
+- Ada di game: 3 gerbong (kabin, genset, tempat tinggal), 2 stasiun + minimarket, karakter orang pertama/ketiga,
   cermin, angkat/putar/taruh barang, Otomatis, Stop 10 detik, Makan/Minum, durasi waktu, ikon.
 - Belum ada: status lapar/haus/suhu, inventory, crafting, rarity loot, badai besar, musuh, tingkat kesulitan,
   pantulan di kaca jendela dan air.
-- Belum diuji di HP: performa, rasa sentuhan, tembus/nyangkut.
-- **Menunggu:** daftar revisi dan update dari pengguna (teks + screenshot). Belum ada isinya.
+
+## Performa (GLES2)
+- Tiap instance MultiMesh / partikel = 1 draw call. Jangan pakai untuk benda kecil yang banyak; gabung jadi
+  satu mesh (`World._gabung`, `_petak`) atau gerakkan di shader (`Salju.gd`).
+- Jangan pakai ProceduralSky (membuat tekstur di CPU tiap warna berubah); pakai `Langit.gd`.
+- 3D digambar di viewport sendiri (`Layar3D.gd`), HUD di resolusi asli. Sisi pendek 540/720/900, turun
+  otomatis bila FPS < 30. Posisi 3D ke HUD lewat `layar3d.ke_hud()`.
+- Sisa beban kalau masih kurang: area stasiun (±150 draw), tiap gerbong ±150 draw, barang digambar satu-satu.
+- Daerah tanpa salju (toko, atap peron, gerbong) ditulis manual di shader `Salju.gd`; ubah bila tata letak
+  `tools/model/stasiun.py` atau ukuran gerbong berubah.
 
 ## Aturan dari pengguna
 - Geser layar tidak boleh terbalik. Crosshair "+" tepat di tengah, opacity 30%.
@@ -34,6 +46,7 @@ Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 - Impor: jangan `--editor --quit` (impor terpotong). Jalankan editor, hentikan setelah `tools/cek_impor.py` lolos.
   Sesudahnya `git checkout assets/tex/decal.png.import`.
 - Tes pakai `godot3-server`. Lewat xvfb, delta terlalu besar dan tes gagal palsu.
+- `godot3-server` tidak bisa export (malah menjalankan game). Export pakai `xvfb-run godot --export-pack`.
 - `:=` sering gagal parse di 3.5; pakai `=`.
 - Cermin: jangan `render_target_v_flip` bersama frustum offset (mesh terpotong); balik lewat UV.
 - Artifact GitHub tidak bisa diunduh dari sesi cloud. Cek paket dengan `--export-pack` lalu `--main-pack`.

@@ -16,7 +16,7 @@ var font_path := "res://assets/font/DejaVuSans-Bold.ttf"
 var s := {                          # keadaan dari Main
 	"duduk": false, "kabin": false, "auto": false, "pintu": "", "bisa_duduk": false, "bisa_tidur": false,
 	"pegang": "", "nama": "", "bidik": false, "tahan": 0.0, "sah": false,
-	"next": "-", "dist": 0.0, "limit": 0, "waktu": "PAGI", "fps": 0, "hint": "", "over": false,
+	"next": "-", "dist": 0.0, "limit": 0, "waktu": "PAGI", "fps": 0, "res": 0, "hint": "", "over": false,
 }
 var menu := false
 var help := false
@@ -34,7 +34,7 @@ var levers := {}
 var _tombol := []                   # tombol yang sedang tampil
 
 const HELP := [
-	"LAST TRAIN  v0.3",
+	"LAST TRAIN  v0.4",
 	"Kiri bawah: geser untuk jalan (geser jauh = lari). Kanan: geser untuk melihat.",
 	"Arahkan tanda + ke barang, TAHAN tombol tangan 1,5 detik untuk mengangkat.",
 	"Saat memegang: putar, guling, TARUH. Makanan / minuman bisa langsung dipakai.",
@@ -410,7 +410,7 @@ func _draw() -> void:
 		_panel(Rect2(16, 16, 330, 66))
 		_text(Vector2(28, 44), "%s  %d m" % [s.next, int(s.dist)], 18)
 		_text(Vector2(28, 70), "%s   %d km/j" % [s.waktu, int(round(sim.kmh()))], 16, Color(1, 0.85, 0.35))
-	_text(Vector2(v.x - 90, 90), "%d FPS" % s.fps, 14, Color(0.75, 1.0, 0.75, 0.8))
+	_text(Vector2(v.x - 120, 90), "%d FPS  %dp" % [s.fps, s.res], 14, Color(0.75, 1.0, 0.75, 0.8))
 
 	if s.duduk and not menu:
 		_lever("brake", "REM RANGKAIAN", ["LEPAS", "REM 1", "REM 2", "REM 3", "REM 4", "PENUH", "DARURAT"], sim.train_brake,

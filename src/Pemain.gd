@@ -30,6 +30,7 @@ var anim: AnimationPlayer
 var _hadap := 0.0
 var _langkah := 0.0
 var _gerak := 0.0                  # kecepatan jalan saat ini
+var _duduk_pose := false
 var cermin_vp: Viewport
 var cermin_cam: Camera
 var cermin_quad: MeshInstance
@@ -306,7 +307,6 @@ func update_kamera(dt: float) -> void:
 		else:
 			var basis: Basis = t.basis * b
 			cam.global_transform = Transform(basis, t.xform(Vector3(mata[0], mata[1], mata[2])))
-		tampak = false
 	elif tp:
 		var kepala := pos + Vector3(0, 1.5, 0)
 		var belakang := b.z
@@ -325,7 +325,7 @@ func update_kamera(dt: float) -> void:
 	else:
 		var goyang := sin(_langkah * 8.7) * 0.012 if _gerak > 0.1 else 0.0
 		cam.global_transform = Transform(t.basis * b, t.xform(pos + Vector3(0, MATA + goyang, 0)))
-	cam.cull_mask = 0xFFFFF if (tp and not duduk) else (0xFFFFF & ~aset.LAPIS_PEMAIN)
+	cam.cull_mask = 0xFFFFF if tp else (0xFFFFF & ~aset.LAPIS_PEMAIN)
 	_update_model(t, tampak, dt)
 
 func _kamera_kena(q: Vector3) -> bool:
@@ -344,8 +344,38 @@ func _kamera_kena(q: Vector3) -> bool:
 			return true
 	return false
 
+# tekuk kaki & lengan untuk duduk di kursi (model tidak membawa animasi duduk)
+const POSE_DUDUK := {"LeftUpperLeg": -86.0, "RightUpperLeg": -86.0, "LeftLowerLeg": 84.0, "RightLowerLeg": 84.0,
+	"LeftUpperArm": -38.0, "RightUpperArm": -38.0, "LeftLowerArm": -48.0, "RightLowerArm": -48.0}
+
+func _pose_duduk(ya: bool) -> void:
+	if _duduk_pose == ya:
+		return
+	_duduk_pose = ya
+	var rangka_tulang: Skeleton = model.get_node("Armature/Skeleton")
+	if anim:
+		anim.stop(true)
+	for i in rangka_tulang.get_bone_count():
+		rangka_tulang.set_bone_pose(i, Transform())
+		var nama: String = rangka_tulang.get_bone_name(i)
+		var sudut: float = POSE_DUDUK.get(nama, 0.0) if ya else 0.0
+		rangka_tulang.set_bone_custom_pose(i, Transform(Basis(Vector3.RIGHT, deg2rad(sudut)), Vector3.ZERO))
+	var tas: Spatial = rangka_tulang.get_node("Backpack")      # menembus sandaran kursi
+	tas.visible = not ya
+	if not ya and anim:
+		anim.play("idle")
+
 func _update_model(t: Transform, tampak: bool, dt: float) -> void:
-	model.visible = tampak and not duduk
+	_pose_duduk(duduk)
+	if duduk:
+		model.visible = tp
+		var k: Array = train.info[0].kursi
+		var alas := Vector3(k[0], k[1] + 0.02, k[2] + 0.04)
+		model.global_transform = train.vehicles[0].node.global_transform \
+			* Transform(Basis(Vector3.UP, PI).scaled(Vector3(0.92, 0.92, 0.92)), alas)
+		_hadap = PI
+		return
+	model.visible = tampak
 	var target := yaw + PI                     # model menghadap +Z
 	_hadap = lerp_angle(_hadap, target, min(1.0, dt * 12.0))
 	var p := pos
@@ -372,7 +402,7 @@ func _cermin() -> void:
 	cermin_cam = Camera.new()
 	cermin_vp.add_child(cermin_cam)
 	cermin_cam.current = true
-	cermin_cam.cull_mask = 0xFFFFF & ~(1 << 11)
+	cermin_cam.cull_mask = 0xFFFFF & ~((1 << 11) | aset.LAPIS_SALJU)
 	var m := SpatialMaterial.new()
 	m.flags_unshaded = true
 	m.albedo_texture = cermin_vp.get_texture()

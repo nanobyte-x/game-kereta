@@ -1,7 +1,9 @@
 extends Spatial
 # Dunia bersalju: rel, tanah, stasiun dengan minimarket, pohon, rumah, tiang.
 
-const CHUNK := 24.0
+# Di GLES2 tiap instance MultiMesh / partikel = 1 draw call, jadi semua benda
+# berulang digabung menjadi beberapa mesh statis per petak.
+const CHUNK := 48.0
 const PINUS := [                       # tabrakan tambahan di luar toko: [x0, x1, z0, z1]
 	[-5.82, -5.68, 21.9, 22.1], [-5.82, -5.68, 16.9, 17.1], [-5.82, -5.68, 12.3, 12.5],
 	[-5.82, -5.68, 5.5, 5.7], [-5.82, -5.68, -0.1, 0.1], [-5.82, -5.68, -5.9, -5.7],
@@ -13,14 +15,15 @@ const PINUS := [                       # tabrakan tambahan di luar toko: [x0, x1
 var track
 var mats
 var aset
-var chunks := []                  # {pos, node, sleepers, stones}
+var chunks := []                  # {pos, node, dekat, jauh, stones}
+var petak_jauh := []              # {node, pos, r}: pohon, rumah, tiang
 var stasiun := []                 # {node, s, pintu: [], buka, tembok: []}
 var night_mats := []              # {mat, energy}
 var draw_far := 260.0
-var draw_sleeper := 120.0
+var draw_sleeper := 150.0
+var draw_sleeper_dekat := 40.0
 var draw_stone := 30.0
 var salju_mat: SpatialMaterial
-var _salju := []                  # CPUParticles
 
 func build(t, m, a) -> void:
 	track = t
@@ -32,19 +35,20 @@ func build(t, m, a) -> void:
 	salju_mat.normal_texture = nm
 	salju_mat.normal_scale = 0.6
 	salju_mat.vertex_color_use_as_albedo = true
-	var sleeper_mesh := _mesh_of("res://assets/models/bantalan_unit.glb")
-	var stone_meshes := []
+	var asli := _mesh_of("res://assets/models/bantalan_unit.glb")
+	var bantalan := [_bantalan_dekat(asli), _bantalan_jauh(asli)]
+	var mat_batu: Material = mats.shared("stone")
+	var batu := []
 	for i in 3:
-		stone_meshes.append(_mesh_of("res://assets/models/batu_%d.glb" % i))
+		batu.append(_batu_mesh(i))
 	var n := int(ceil(track.length / CHUNK))
 	var step: float = track.length / n
 	for i in n:
-		_chunk(i * step, step, i, sleeper_mesh, stone_meshes)
+		_chunk(i * step, step, i, bantalan, batu, mat_batu)
 	_ground()
 	for i in track.stations.size():
 		_station(i)
 	_scenery()
-	_snowfall()
 
 func _mesh_of(path: String) -> Mesh:
 	var root: Node = (load(path) as PackedScene).instance()
@@ -65,6 +69,106 @@ func _find_mesh(n: Node) -> Node:
 			return r
 	return null
 
+# bantalan versi ringan: balok kayu asli + pelat & baut sederhana (bukan 280 titik per batang)
+func _bantalan_dekat(asli: Mesh) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var karat: Material
+	for i in asli.get_surface_count():
+		var m: Material = asli.surface_get_material(i)
+		if m.resource_name == "rust":
+			karat = m
+			continue
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, asli.surface_get_arrays(i))
+		mesh.surface_set_material(mesh.get_surface_count() - 1, m)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for x in [-0.5685, 0.5685]:
+		_peti(st, Vector3(x - 0.16, -0.176, -0.085), Vector3(x + 0.16, -0.158, 0.085))
+		for bx in [-0.11, 0.11]:
+			_peti(st, Vector3(x + bx - 0.022, -0.158, -0.035), Vector3(x + bx + 0.022, -0.126, 0.035))
+	st.generate_tangents()
+	st.commit(mesh)
+	mesh.surface_set_material(mesh.get_surface_count() - 1, karat)
+	return mesh
+
+# dari jauh cukup baloknya saja
+func _bantalan_jauh(asli: Mesh) -> ArrayMesh:
+	var kayu: Material
+	for i in asli.get_surface_count():
+		if asli.surface_get_material(i).resource_name == "wood":
+			kayu = asli.surface_get_material(i)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_peti(st, Vector3(-1.0, -0.306, -0.11), Vector3(1.0, -0.176, 0.11))
+	st.generate_tangents()
+	var mesh := st.commit()
+	mesh.surface_set_material(0, kayu)
+	return mesh
+
+# kotak tanpa sisi bawah
+func _peti(st: SurfaceTool, a: Vector3, b: Vector3) -> void:
+	var p := [Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z),
+		Vector3(a.x, b.y, a.z), Vector3(b.x, b.y, a.z), Vector3(b.x, b.y, b.z), Vector3(a.x, b.y, b.z)]
+	for f in [[7, 6, 5, 4], [3, 2, 6, 7], [1, 0, 4, 5], [2, 1, 5, 6], [0, 3, 7, 4]]:
+		var q := [p[f[0]], p[f[1]], p[f[2]], p[f[3]]]
+		quad(st, q, [Vector2(0, 0), Vector2(1, 0), Vector2(1, 0.3), Vector2(0, 0.3)], (q[1] - q[0]).cross(q[2] - q[0]).normalized())
+
+# gerombol kerikil sepanjang 2,4 m: 14 batu x 8 segitiga
+func _batu_mesh(benih: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31 + benih
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 14:
+		var sisi := 1.0 if rng.randf() < 0.5 else -1.0
+		var x := rng.randf_range(0.0, 1.0)
+		var y := -0.235
+		if i % 3 == 0:                                   # bahu balas
+			x = rng.randf_range(1.25, 1.65)
+			y = lerp(-0.235, -0.46, (x - 1.25) / 0.4)
+		elif i % 3 == 1:
+			x = rng.randf_range(0.75, 1.2)
+		else:
+			x = rng.randf_range(0.0, 0.42)
+		var c := Vector3(x * sisi, y, rng.randf_range(-1.15, 1.15))
+		var r := rng.randf_range(0.035, 0.085)
+		var putar := Basis(Vector3.UP, rng.randf() * TAU)
+		var ujung := [putar.x * r, putar.z * r * rng.randf_range(0.7, 1.3), -putar.x * r * rng.randf_range(0.7, 1.3), -putar.z * r]
+		var atas := c + Vector3(0, r * rng.randf_range(0.5, 1.0), 0)
+		var warna := Color(0.87, 0.86, 0.84).darkened(rng.randf_range(0.0, 0.25))
+		for k in 4:
+			var tri := [c + ujung[k], c + ujung[(k + 1) % 4], atas]
+			var n: Vector3 = (tri[2] - tri[0]).cross(tri[1] - tri[0]).normalized()
+			if n.y < 0.0:
+				n = -n
+				tri = [tri[1], tri[0], tri[2]]
+			for v in tri:
+				st.add_color(warna)
+				st.add_uv(Vector2(v.x, v.z) * 2.0)
+				st.add_normal(n)
+				st.add_vertex(v)
+	st.generate_tangents()
+	return st.commit()
+
+# satu mesh berisi salinan `sumber` di tiap transform (surface & material dipertahankan)
+func _gabung(sumber: Mesh, daftar: Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	for i in sumber.get_surface_count():
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for t in daftar:
+			st.append_from(sumber, i, t)
+		st.commit(mesh)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, sumber.surface_get_material(i))
+	return mesh
+
+func _pasang(parent: Node, mesh: Mesh) -> MeshInstance:
+	var mi := MeshInstance.new()
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
 # ---------------------------------------------------------------- geometri
 # a,b,c,d berlawanan jarum jam dilihat dari depan
 static func quad(st: SurfaceTool, p: Array, uv: Array, nrm := Vector3.ZERO, col := Color.white) -> void:
@@ -83,7 +187,7 @@ func _commit(st: SurfaceTool, mat: Material) -> ArrayMesh:
 	mesh.surface_set_material(0, mat)
 	return mesh
 
-func _chunk(s0: float, len_: float, idx: int, sleeper: Mesh, stones: Array) -> void:
+func _chunk(s0: float, len_: float, idx: int, bantalan: Array, batu: Array, mat_batu: Material) -> void:
 	var seg := 2.0
 	var n := int(ceil(len_ / seg))
 	var mid: Vector3 = track.pos(s0 + len_ / 2.0)
@@ -149,53 +253,45 @@ func _chunk(s0: float, len_: float, idx: int, sleeper: Mesh, stones: Array) -> v
 		mi.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
 		node.add_child(mi)
 
-	# bantalan (MultiMesh)
+	# bantalan: rinci untuk yang dekat, balok polos untuk yang jauh
 	var first := ceil(s0 / 0.6)
 	var count := int(ceil((s0 + len_) / 0.6) - first)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = sleeper
-	mm.instance_count = count
+	var daftar := []
 	for i in count:
 		var t: Transform = track.xform((first + i) * 0.6)
 		t.origin -= mid
-		mm.set_instance_transform(i, t)
-	var sl := MultiMeshInstance.new()
-	sl.multimesh = mm
-	sl.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
-	node.add_child(sl)
+		daftar.append(t)
+	var dekat := _pasang(node, _gabung(bantalan[0], daftar))
+	var jauh := _pasang(node, _gabung(bantalan[1], daftar))
 
 	# batu balas yang masih menyembul
-	var st_root := Spatial.new()
-	node.add_child(st_root)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var per := int(len_ / 2.4)
-	for v in 3:
-		var sm := MultiMesh.new()
-		sm.transform_format = MultiMesh.TRANSFORM_3D
-		sm.mesh = stones[v]
-		var list := []
-		for i in per:
-			if (i + idx) % 3 == v:
-				list.append(s0 + (i + 0.5) * len_ / per)
-		sm.instance_count = list.size()
-		for i in list.size():
-			var t: Transform = track.xform(list[i])
-			t.origin -= mid
-			sm.set_instance_transform(i, t)
-		var si := MultiMeshInstance.new()
-		si.multimesh = sm
-		si.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
-		st_root.add_child(si)
-	chunks.append({"pos": mid, "node": node, "sleepers": sl, "stones": st_root})
+	for i in per:
+		var t: Transform = track.xform(s0 + (i + 0.5) * len_ / per)
+		t.origin -= mid
+		st.append_from(batu[(i + idx) % 3], 0, t)
+	var mesh := st.commit()
+	mesh.surface_set_material(0, mat_batu)
+	var kerikil := _pasang(node, mesh)
+	chunks.append({"pos": mid, "node": node, "dekat": dekat, "jauh": jauh, "stones": kerikil})
 
 func update_visibility(p: Vector3) -> void:
+	var setengah := CHUNK * 0.5
 	for c in chunks:
 		var d: float = p.distance_to(c.pos)
-		c.node.visible = d < draw_far
-		c.sleepers.visible = d < draw_sleeper
-		c.stones.visible = d < draw_stone
+		c.node.visible = d < draw_far + setengah
+		var rinci := d < draw_sleeper_dekat + setengah
+		c.dekat.visible = rinci
+		c.jauh.visible = not rinci and d < draw_sleeper + setengah
+		c.stones.visible = d < draw_stone + setengah
+	var datar := Vector2(p.x, p.z)
+	for c in petak_jauh:
+		c.node.visible = datar.distance_to(c.pos) - c.r < draw_far
 	for st in stasiun:
 		st.node.visible = p.distance_to(st.node.translation) < draw_far
+		st.isi.visible = p.distance_to(st.node.transform.xform(Vector3(-9.8, 2.5, 9.0))) < 38.0
 
 # ---------------------------------------------------------------- tanah
 func _flat(color: Color, rough := 0.95, metal := 0.0) -> SpatialMaterial:
@@ -248,8 +344,10 @@ func _station(i: int) -> void:
 	var lampu: Dictionary = mats.apply(luar, ["lamp"])
 	if lampu.has("lamp"):
 		night_mats.append({"mat": lampu.lamp, "energy": 2.2})
+	var isi := Spatial.new()                    # interior toko + barangnya: hanya digambar bila dekat
+	root.add_child(isi)
 	var dalam: Spatial = aset.dalam("toko")
-	root.add_child(dalam)
+	isi.add_child(dalam)
 	var pintu := []
 	for n in aset.semua(dalam):
 		if n.name.begins_with("Papan_"):
@@ -273,7 +371,7 @@ func _station(i: int) -> void:
 	toko.light_energy = 0.8
 	toko.light_cull_mask = aset.LAPIS_PEMAIN
 	root.add_child(toko)
-	stasiun.append({"node": root, "s": st.s, "nama": st.name, "data": data, "pintu": pintu, "buka": 0.0})
+	stasiun.append({"node": root, "isi": isi, "s": st.s, "nama": st.name, "data": data, "pintu": pintu, "buka": 0.0})
 
 # indeks stasiun yang dekat dengan jarak s, atau -1
 func stasiun_dekat(s: float, batas := 70.0) -> int:
@@ -345,41 +443,63 @@ func lantai(p: Vector3, s: float) -> float:
 	return lerp(h - 0.04, -0.05, clamp((jauh - 1.75) / (lebar - 1.75), 0.0, 1.0))
 
 # ---------------------------------------------------------------- lingkungan
-func _pine_mesh(mat_daun: Material, mat_salju: Material) -> ArrayMesh:
-	var mesh := ArrayMesh.new()
+# satu pohon pinus: batang, 3 tingkat daun, pucuk bersalju (warna di vertex)
+func _pine_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var batang := Color(0.2, 0.14, 0.1)
+	for i in 5:
+		var a0 = TAU * i / 5.0
+		var a1 = TAU * (i + 1) / 5.0
+		var p := [Vector3(cos(a0) * 0.24, -0.05, sin(a0) * 0.24), Vector3(cos(a1) * 0.24, -0.05, sin(a1) * 0.24),
+			Vector3(cos(a1) * 0.14, 1.15, sin(a1) * 0.14), Vector3(cos(a0) * 0.14, 1.15, sin(a0) * 0.14)]
+		for k in [0, 1, 2, 0, 2, 3]:
+			var v: Vector3 = p[k]
+			st.add_color(batang)
+			st.add_normal(Vector3(v.x, 0.02, v.z).normalized())
+			st.add_vertex(v)
 	for bagian in [0, 1]:
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var warna := Color(0.07, 0.17, 0.15) if bagian == 0 else Color(0.9, 0.93, 0.98)
 		for t in 3:
 			var y0 = 0.9 + t * 1.15
 			var r = 1.7 - t * 0.42
 			var h = 2.0 - t * 0.2
 			var y_a = y0 if bagian == 0 else y0 + h * 0.62
 			var r_a = r if bagian == 0 else r * 0.4
-			for i in 9:
-				var a0 = TAU * i / 9.0
-				var a1 = TAU * (i + 1) / 9.0
+			var top := Vector3(0, y0 + h + (0.03 if bagian else 0.0), 0)
+			for i in 7:
+				var a0 = TAU * i / 7.0
+				var a1 = TAU * (i + 1) / 7.0
 				var p0 := Vector3(cos(a0) * r_a, y_a, sin(a0) * r_a)
 				var p1 := Vector3(cos(a1) * r_a, y_a, sin(a1) * r_a)
-				var top := Vector3(0, y0 + h + (0.03 if bagian else 0.0), 0)
+				var n := (top - p0).cross(p1 - p0).normalized()
+				if n.y < 0.0:
+					n = -n
 				for v in [p0, p1, top]:
+					st.add_color(warna)
+					st.add_normal(n)
 					st.add_vertex(v)
-		st.generate_normals()
-		st.commit(mesh)
-		mesh.surface_set_material(bagian, mat_daun if bagian == 0 else mat_salju)
-	return mesh
+	return st.commit()
 
-func _multi(mesh: Mesh, list: Array) -> void:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = list.size()
-	for i in list.size():
-		mm.set_instance_transform(i, list[i])
-	var mi := MultiMeshInstance.new()
-	mi.multimesh = mm
-	mi.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+# gabungkan `daftar` salinan sumber jadi satu mesh dengan sumbu di tengah petak
+func _petak(sumber: Mesh, daftar: Array, mat: Material) -> void:
+	var tengah := Vector3.ZERO
+	for t in daftar:
+		tengah += t.origin
+	tengah /= daftar.size()
+	tengah.y = 0.0
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := 0.0
+	for t in daftar:
+		var l := Transform(t.basis, t.origin - tengah)
+		r = max(r, Vector2(l.origin.x, l.origin.z).length())
+		st.append_from(sumber, 0, l)
+	var mesh := st.commit()
+	mesh.surface_set_material(0, mat)
+	var mi := _pasang(self, mesh)
+	mi.translation = tengah
+	petak_jauh.append({"node": mi, "pos": Vector2(tengah.x, tengah.z), "r": r + 3.0})
 
 func box(parent: Node, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance:
 	var mi := MeshInstance.new()
@@ -407,18 +527,12 @@ func _scenery() -> void:
 		var p: Vector3 = st.node.global_transform.xform(Vector3(-9, 0, 6))
 		st_pts.append(Vector2(p.x, p.z))
 
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.14
-	trunk.bottom_radius = 0.24
-	trunk.height = 1.2
-	trunk.radial_segments = 5
-	trunk.rings = 0
-	trunk.material = _flat(Color(0.2, 0.14, 0.1))
-	var daun := _flat(Color(0.07, 0.17, 0.15))
-	daun.params_cull_mode = SpatialMaterial.CULL_DISABLED
+	var pohon := _pine_mesh()
+	var mat_pohon := _flat(Color.white)
+	mat_pohon.vertex_color_use_as_albedo = true
+	mat_pohon.params_cull_mode = SpatialMaterial.CULL_DISABLED
 	var putih := _flat(Color(0.9, 0.93, 0.98), 0.8)
 	putih.params_cull_mode = SpatialMaterial.CULL_DISABLED
-	var pine := _pine_mesh(daun, putih)
 	# dikelompokkan per petak agar yang tak terlihat tidak digambar
 	var petak := {}
 	var jumlah := 0
@@ -433,20 +547,17 @@ func _scenery() -> void:
 		var k := rng.randf_range(0.7, 1.55)
 		var key := Vector2(floor(p.x / 90.0), floor(p.y / 90.0))
 		if not petak.has(key):
-			petak[key] = [[], []]
+			petak[key] = []
 		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(k, k, k))
-		petak[key][0].append(Transform(basis, Vector3(p.x, 0.55 * k, p.y)))
-		petak[key][1].append(Transform(basis, Vector3(p.x, 0, p.y)))
+		petak[key].append(Transform(basis, Vector3(p.x, 0, p.y)))
 		jumlah += 1
 	for key in petak:
-		_multi(trunk, petak[key][0])
-		_multi(pine, petak[key][1])
+		_petak(pohon, petak[key], mat_pohon)
 
-	# tiang listrik mengikuti rel (MultiMesh agar hemat)
+	# tiang listrik mengikuti rel
 	var tiang := _flat(Color(0.22, 0.16, 0.12))
 	var kubus := CubeMesh.new()
 	kubus.size = Vector3.ONE
-	kubus.material = tiang
 	var balok := {}
 	s = 0.0
 	while s < track.length:
@@ -462,7 +573,7 @@ func _scenery() -> void:
 			balok[key].append(h * Transform(Basis().scaled(Vector3(1.5, 0.12, 0.12)), Vector3(0, tinggi - 0.3, 0)))
 		s += 36.0
 	for key in balok:
-		_multi(kubus, balok[key])
+		_petak(kubus, balok[key], tiang)
 	_rumah(rng, pts, st_pts, putih)
 
 # rumah-rumah kosong tertimbun salju: seluruhnya digabung jadi beberapa mesh
@@ -512,69 +623,17 @@ func _rumah(rng: RandomNumberGenerator, pts: Array, st_pts: Array, putih: Materi
 		for m in petak[key]:
 			petak[key][m].commit(mesh)
 			mesh.surface_set_material(mesh.get_surface_count() - 1, m)
-		var mi := MeshInstance.new()
-		mi.mesh = mesh
-		mi.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
+		_pasang(self, mesh)
+		var batas := mesh.get_aabb()
+		var c := batas.position + batas.size * 0.5
+		petak_jauh.append({"node": get_child(get_child_count() - 1), "pos": Vector2(c.x, c.z),
+			"r": Vector2(batas.size.x, batas.size.z).length() * 0.5})
 
 func _clear(pts: Array, p: Vector2, d: float) -> bool:
 	for q in pts:
 		if p.distance_squared_to(q) < d * d:
 			return false
 	return true
-
-# ---------------------------------------------------------------- salju turun
-func _snowfall() -> void:
-	var m := SpatialMaterial.new()
-	m.flags_unshaded = true
-	m.flags_transparent = true
-	m.albedo_color = Color(1, 1, 1, 0.85)
-	m.params_billboard_mode = SpatialMaterial.BILLBOARD_PARTICLES
-	var img := Image.new()
-	img.create(16, 16, true, Image.FORMAT_RGBA8)
-	img.lock()
-	for y in 16:
-		for x in 16:
-			var d := Vector2(x - 7.5, y - 7.5).length() / 8.0
-			img.set_pixel(x, y, Color(1, 1, 1, clamp((1.0 - d) * 1.6, 0.0, 1.0)))
-	img.unlock()
-	var tex := ImageTexture.new()
-	tex.create_from_image(img, Texture.FLAG_FILTER)
-	m.albedo_texture = tex
-	var q := QuadMesh.new()
-	q.size = Vector2(0.06, 0.06)
-	q.material = m
-	for i in 2:
-		var p := CPUParticles.new()
-		p.mesh = q
-		p.amount = 350
-		p.lifetime = 4.5
-		p.preprocess = 4.5
-		p.local_coords = false
-		p.emission_shape = CPUParticles.EMISSION_SHAPE_BOX
-		p.direction = Vector3(0.2, -1, 0.1)
-		p.spread = 12.0
-		p.gravity = Vector3(0, -0.15, 0)
-		p.initial_velocity = 1.5
-		p.initial_velocity_random = 0.4
-		p.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
-		add_child(p)
-		_salju.append(p)
-
-# kamera: transform kamera; dalam: pemain di ruang tertutup; rangka: transform gerbong
-func update_salju(kamera: Transform, dalam: bool, rangka: Transform, speed: float) -> void:
-	var maju := -rangka.basis.z
-	for i in 2:
-		var p: CPUParticles = _salju[i]
-		if dalam:
-			var sisi := -1.0 if i == 0 else 1.0
-			p.emission_box_extents = Vector3(5.5, 1.0, 16.0)
-			p.global_transform = Transform(rangka.basis, rangka.origin + rangka.basis.x * sisi * 9.0 + Vector3(0, 5.5, 0) + maju * speed * 1.8)
-		else:
-			p.emission_box_extents = Vector3(12.0, 1.0, 12.0)
-			var depan := -kamera.basis.z
-			depan.y = 0
-			p.global_transform = Transform(Basis(), kamera.origin + depan.normalized() * (4.0 if i == 0 else 16.0) + Vector3(0, 5.0, 0))
 
 func set_night(n: float) -> void:
 	for e in night_mats:

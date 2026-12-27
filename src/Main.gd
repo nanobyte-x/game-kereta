@@ -32,7 +32,9 @@ var pegang
 var sfx
 var hud
 var env: Environment
-var sky: ProceduralSky
+var langit
+var salju
+var layar3d
 var sun: DirectionalLight
 
 var fase := 0
@@ -62,23 +64,24 @@ func _ready() -> void:
 	mats = load("res://src/Materials.gd").new()
 	aset = load("res://src/Aset.gd").new()
 
+	layar3d = load("res://src/Layar3D.gd").new()
+	add_child(layar3d)
 	_environment()
 	world = load("res://src/World.gd").new()
-	add_child(world)
+	layar3d.vp.add_child(world)
 	world.build(track, mats, aset)
 
 	train = load("res://src/Train.gd").new()
-	add_child(train)
+	layar3d.vp.add_child(train)
 	train.build(track, mats, aset, sim, "res://assets/font/DejaVuSans-Bold.ttf")
 
-	var st_nodes := []
+	var st_isi := []                   # barang toko ikut disembunyikan bila jauh
 	for st in world.stasiun:
-		st_nodes.append(st.node)
+		st_isi.append(st.isi)
 	barang = load("res://src/Barang.gd").new()
-	barang.setup(aset, train, st_nodes)
+	barang.setup(aset, train, st_isi)
 	var dunia_node := Spatial.new()
-	add_child(dunia_node)
-	barang.stasiun_node = st_nodes
+	layar3d.vp.add_child(dunia_node)
 	barang.dunia_node = dunia_node
 
 	sim.distance = track.stations[0].s
@@ -87,7 +90,7 @@ func _ready() -> void:
 	_isi_barang(tersimpan)
 
 	pemain = load("res://src/Pemain.gd").new()
-	add_child(pemain)
+	layar3d.vp.add_child(pemain)
 	pemain.setup(train, world, barang, sim, aset, track)
 
 	pegang = load("res://src/Pegang.gd").new()
@@ -120,12 +123,7 @@ func _ready() -> void:
 
 func _environment() -> void:
 	env = Environment.new()
-	sky = ProceduralSky.new()
-	sky.radiance_size = Sky.RADIANCE_SIZE_128
-	sky.sky_energy = 1.0
-	sky.sun_energy = 0.0
-	env.background_mode = Environment.BG_SKY
-	env.background_sky = sky
+	env.background_mode = Environment.BG_COLOR
 	env.ambient_light_sky_contribution = 0.0
 	env.fog_enabled = true
 	env.fog_depth_enabled = true
@@ -133,12 +131,17 @@ func _environment() -> void:
 	env.fog_depth_end = 260.0
 	var we := WorldEnvironment.new()
 	we.environment = env
-	add_child(we)
+	layar3d.vp.add_child(we)
 	sun = DirectionalLight.new()
-	sun.directional_shadow_mode = DirectionalLight.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 55.0
+	sun.directional_shadow_mode = DirectionalLight.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 32.0
 	sun.shadow_bias = 0.15
-	add_child(sun)
+	layar3d.vp.add_child(sun)
+	langit = load("res://src/Langit.gd").new()
+	layar3d.vp.add_child(langit)
+	salju = load("res://src/Salju.gd").new()
+	salju.layers = aset.LAPIS_SALJU
+	layar3d.vp.add_child(salju)
 
 # ---------------------------------------------------------------- waktu
 func _nilai_fase(kunci: String):
@@ -153,10 +156,8 @@ func _nilai_fase(kunci: String):
 func _langit() -> void:
 	var ufuk: Color = _nilai_fase("ufuk")
 	var atas: Color = _nilai_fase("atas")
-	sky.sky_top_color = atas
-	sky.sky_horizon_color = ufuk
-	sky.ground_horizon_color = ufuk
-	sky.ground_bottom_color = ufuk.darkened(0.3)
+	langit.warna(atas, ufuk)
+	env.background_color = ufuk
 	env.fog_color = ufuk
 	env.ambient_light_color = _nilai_fase("amb")
 	env.ambient_light_energy = _nilai_fase("amb_e")
@@ -182,14 +183,15 @@ func _waktu(dt: float) -> void:
 		_langit()
 
 func _terapkan_gfx() -> void:
-	world.draw_far = [170.0, 260.0, 400.0][gfx_idx]
-	world.draw_sleeper = [70.0, 120.0, 220.0][gfx_idx]
-	world.draw_stone = [18.0, 30.0, 60.0][gfx_idx]
+	world.draw_far = [170.0, 260.0, 380.0][gfx_idx]
+	world.draw_sleeper = [90.0, 150.0, 260.0][gfx_idx]
+	world.draw_sleeper_dekat = [24.0, 40.0, 70.0][gfx_idx]
+	world.draw_stone = [16.0, 30.0, 55.0][gfx_idx]
 	env.fog_depth_end = world.draw_far + 10.0
 	sun.shadow_enabled = gfx_idx == 2
-	for p in world._salju:
-		p.amount = [120, 320, 520][gfx_idx]
-	pemain.cermin_vp.size = [Vector2(150, 384), Vector2(250, 640), Vector2(320, 820)][gfx_idx]
+	salju.atur_jumlah([500, 900, 1400][gfx_idx])
+	layar3d.atur(gfx_idx)
+	pemain.cermin_vp.size = [Vector2(150, 384), Vector2(220, 564), Vector2(280, 718)][gfx_idx]
 	hud.menu_info.gfx = GFX[gfx_idx]
 	hud.menu_info.peka = PEKA[peka_idx]
 	world.update_visibility(pemain.cam.global_transform.origin)
@@ -426,7 +428,7 @@ func _on_world_touch(i: int, p: Vector2) -> void:
 		var w: Vector3 = train.knob(n)
 		if pemain.cam.is_position_behind(w):
 			continue
-		var d: float = pemain.cam.unproject_position(w).distance_to(p)
+		var d: float = layar3d.ke_hud(pemain.cam.unproject_position(w)).distance_to(p)
 		if d < bd:
 			bd = d
 			best = n
@@ -609,9 +611,9 @@ func _process(dt: float) -> void:
 	if not pemain.dalam and st >= 0:
 		var l: Vector3 = world.stasiun[st].node.global_transform.affine_inverse().xform(pemain.pos)
 		di_toko = l.x < -6.25 and l.x > -13.5 and l.z > 4.5 and l.z < 13.4
-	var tutup: bool = pemain.dalam or di_toko
-	var acuan: Transform = train.vehicles[pemain.mobil() if pemain.dalam else 1].node.global_transform
-	world.update_salju(pemain.cam.global_transform, tutup, acuan, sim.speed)
+	_perbarui_langit(dt)
+	if not diam:
+		layar3d.pantau(dt, Engine.get_frames_per_second())
 
 	var over: bool = sim.kmh() > track.speed_limit(sim.distance) + 8
 	var di_kabin: bool = pemain.dalam and pemain.mobil() == 0
@@ -634,6 +636,19 @@ func _process(dt: float) -> void:
 		_hud_t = 0.05
 		_isi_hud(di_kabin, over)
 
+# salju & kubah langit mengikuti kamera
+func _perbarui_langit(dt: float) -> void:
+	var mata: Vector3 = pemain.cam.global_transform.origin
+	langit.translation = mata
+	var st_dekat: Transform = world.stasiun[0].node.global_transform
+	for st in world.stasiun:
+		if st.node.global_transform.origin.distance_squared_to(mata) < st_dekat.origin.distance_squared_to(mata):
+			st_dekat = st.node.global_transform
+	var gerbong := []
+	for v in train.vehicles:
+		gerbong.append(v.node.global_transform)
+	salju.perbarui(dt, mata, st_dekat, gerbong)
+
 func _isi_hud(di_kabin: bool, over: bool) -> void:
 	var n: Dictionary = track.stations[auto_tujuan if auto_on else _stasiun_berikut()]
 	var s: Dictionary = hud.s
@@ -652,6 +667,7 @@ func _isi_hud(di_kabin: bool, over: bool) -> void:
 	s.limit = track.speed_limit(sim.distance)
 	s.waktu = FASE[fase].nama
 	s.fps = Engine.get_frames_per_second()
+	s.res = int(min(layar3d.vp.size.x, layar3d.vp.size.y))   # ketajaman 3D saat ini
 	s.over = over
 	s.hint = _petunjuk(di_kabin)
 	hud.update()
