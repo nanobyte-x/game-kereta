@@ -9,6 +9,7 @@ var gagal := 0
 
 func _init() -> void:
 	Directory.new().remove("user://simpan.json")
+	Directory.new().remove("user://atur.cfg")
 	Engine.time_scale = 8.0
 	main = load("res://Main.tscn").instance()
 	get_root().add_child(main)
@@ -25,6 +26,7 @@ func lanjut() -> void:
 func selesai() -> void:
 	print("GAGAL: %d" % gagal)
 	Directory.new().remove("user://simpan.json")
+	Directory.new().remove("user://atur.cfg")
 	quit(1 if gagal else 0)
 
 func cari(kind: String, ruang := "kereta"):
@@ -153,5 +155,83 @@ func _idle(delta) -> bool:
 				var d = parse_json(f.get_as_text())
 				f.close()
 				cek(d.items.size() == main.barang.daftar.size(), "permainan tersimpan (%d barang)" % d.items.size())
+				lanjut()
+		15:
+			_menu()
+			lanjut()
+		16:
+			if t > 0.3:
+				sentuh(Vector2(main.menu._rect_tutup().end.x + 4, main.menu._rect_tutup().position.y + 8))
+				lanjut()
+		17:
+			if t > 0.5:
+				cek(not main.hud.menu, "tombol X menutup menu (tidak terbuka lagi oleh tombol MENU di bawahnya)")
+				p.pos = Vector3(0, 1.25, -0.3)
+				main._on_pressed("duduk")
+				main.sim.reverser = 0
+				main.sim.throttle = 0
+				main.sim.battery = true
+				main.hud._lever_pakai("throttle", 1)
+				cek(main.sim.reverser == 1 and main.sim.throttle == 2, "satu sentuhan GAS memindahkan reverser ke maju")
+				main.sim.set_throttle(0)
+				main._on_pressed("horn")
+				lanjut()
+		18:
+			if t > 0.5:
+				var h: AudioStreamPlayer = main.sfx.players.horn
+				cek(h.playing and h.bus == "Redam", "klakson berbunyi, redup dari dalam kabin")
+				main._on_released("horn")
+				lanjut()
+		19:
+			if t > 4.0:
+				cek(not main.sfx.players.horn.playing, "klakson berhenti setelah dilepas")
+				main._on_pressed("berdiri")
+				main.hud.joy = Vector2(0, -1)
+				lanjut()
+		20:
+			if t > 0.4:
+				cek(main.sfx.players.jalan_dalam.playing and not main.sfx.players.jalan_salju.playing, "suara langkah di dalam kereta")
+				main.hud.joy = Vector2.ZERO
+				main.sim.distance = main.track.stations[0].s
+				lanjut()
+		21:
+			if t > 4.0:
+				cek(not main.sfx.players.jalan_dalam.playing, "langkah diam saat berhenti berjalan")
+				cek(main.sfx.players.musik.playing, "musik terdengar di stasiun")
 				selesai()
 	return false
+
+func sentuh(pos: Vector2) -> void:
+	for tekan in [true, false]:
+		var e := InputEventScreenTouch.new()
+		e.index = 0
+		e.pressed = tekan
+		e.position = pos
+		Input.parse_input_event(e)
+		Input.flush_buffered_events()      # server tanpa layar tidak melakukannya sendiri
+
+func tengah(r: Rect2) -> Vector2:
+	return r.position + r.size * 0.5
+
+func _menu() -> void:
+	main._on_pressed("menu")
+	var m = main.menu
+	cek(main.hud.menu, "menu Pengaturan terbuka")
+	m.tekan(0, tengah(m._rect_tab(4)))
+	m.tekan(0, tengah(m._rect_bahasa(1)))
+	cek(main.atur.d.bahasa == "en" and tr("AKI") == "BATTERY", "ganti bahasa ke Inggris")
+	m.tekan(0, tengah(m._rect_tab(0)))
+	m.tekan(0, tengah(m._rect_baris(1)))
+	cek(not main.atur.d.tampil_fps, "saklar FPS")
+	m.tekan(0, tengah(m._rect_tab(3)))
+	m.tekan(0, tengah(m._rect_geser(m._rect_baris(2))))
+	m._geser.clear()
+	main._on_ubah("selesai")
+	var efek := AudioServer.get_bus_index("Efek")
+	cek(main.atur.d.vol_efek == 50 and abs(AudioServer.get_bus_volume_db(efek) - linear2db(0.5)) < 0.1, "geser volume efek ke 50")
+	var a = load("res://src/Atur.gd").new()
+	a.muat({})
+	cek(a.d.bahasa == "en" and not a.d.tampil_fps and a.d.vol_efek == 50, "pengaturan tersimpan")
+	m.tekan(0, tengah(m._rect_tab(4)))
+	m.tekan(0, tengah(m._rect_bahasa(0)))
+	cek(tr("AKI") == "AKI", "kembali ke bahasa Indonesia")

@@ -1,7 +1,7 @@
 # Last Train
 
 Game kereta bertahan hidup di dunia beku tahun 2080, untuk Android (Godot 3.5, GLES2).
-Versi **0.5**: kereta tiga gerbong yang bisa dijelajahi, dunia bersalju, dan dasar interaksi. Rencana berikutnya ada di [ROADMAP.md](ROADMAP.md).
+Versi **0.6**: HUD dan menu Pengaturan baru, suara, dan pilihan bahasa Indonesia / Inggris. Rencana berikutnya ada di [ROADMAP.md](ROADMAP.md).
 
 ## Ambil APK
 1. Buka tab **Actions** di GitHub, pilih jalankan **Build APK** yang paling baru (centang hijau).
@@ -24,8 +24,11 @@ Ini APK uji coba (debug), bukan untuk Play Store.
 | Kereta jalan sendiri | OTOMATIS (di kabin) | C |
 | Matikan kereta (berhenti dalam 10 detik) | STOP (di kabin) | X |
 
-Mengemudi manual: duduk di kursi masinis, **AKI**, **MESIN**, tutup **PINTU**, **REVERSER** ke MAJU,
-lepas **PARKIR**, geser **REM RANGKAIAN** ke LEPAS, lalu naikkan **GAS**.
+Mengemudi manual: duduk di kursi masinis, **AKI**, **MESIN**, tutup **PINTU**, lepas **PARKIR**,
+**REM RANGKAIAN** ke LEPAS, lalu tekan **GAS** (reverser otomatis pindah ke MAJU). Rem lok dan reverser ada di
+panel tambahan: tekan panah di samping panel rem.
+
+Menu **MENU** membuka Pengaturan: tampilan, kontrol, grafis, audio, bahasa, dan info game.
 
 Waktu: pagi 4:30, siang 5:35, sore 4:35, malam 5:00. Permainan tersimpan otomatis.
 
@@ -39,9 +42,13 @@ dan pantulan di air (pantulan baru ada di cermin gerbong kamar).
 | `src/Main.gd` | Waktu, Otomatis/Stop, simpan, menghubungkan semuanya |
 | `src/Pemain.gd` | Jalan, naik/turun kereta, kamera, karakter, cermin |
 | `src/Pegang.gd`, `src/Barang.gd` | Angkat, putar, taruh, makan/minum, tabrakan barang |
-| `src/Hud.gd` | Kontrol sentuh |
+| `src/Hud.gd`, `src/Menu.gd`, `src/Gaya.gd` | Kontrol sentuh, menu Pengaturan, gaya tampilan |
+| `src/Atur.gd`, `src/Bahasa.gd` | Simpanan pengaturan dan terjemahan |
+| `src/Sfx.gd` | Suara rekaman dan bunyi buatan kode |
 | `src/Sim.gd` | Mesin, traksi, rem udara, kompresor, waspada |
 | `src/Track.gd`, `src/World.gd` | Lintasan 2,2 km, salju, stasiun Cemara & Pinus |
 | `src/Train.gd`, `src/Aset.gd` | Tiga gerbong dan pemuatan model |
-| `tools/` | Skrip Blender pembuat model dan pencahayaan (tidak masuk APK) |
+| `tools/` | Skrip pembuat model (Blender), ikon, dan pengolah audio (tidak masuk APK) |
+
+Huruf Inter memakai lisensi OFL (`assets/font/Inter-LICENSE.txt`).
 | `test/` | Tes otomatis |

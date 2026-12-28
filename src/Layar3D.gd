@@ -10,6 +10,7 @@ var vp: Viewport
 var gambar: TextureRect
 var sisi := 720.0
 var skala := 1.0
+var otomatis := true       # turunkan resolusi bila FPS rendah
 var _batas := 1.0           # tidak naik lagi melewati ini setelah pernah tersendat
 var _t := -3.0              # jeda awal: pemuatan jangan dihitung
 var _lancar := 0
@@ -63,6 +64,8 @@ func ke_hud(p: Vector2) -> Vector2:
 	return p * gambar.rect_size / vp.size
 
 func pantau(dt: float, fps: float) -> void:
+	if not otomatis:
+		return
 	_t += dt
 	if _t < 2.0:
 		return

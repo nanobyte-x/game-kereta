@@ -198,6 +198,15 @@ func _kabin(sim, font_path: String) -> void:
 		arm.add_child(mi)
 		piv.add_child(aset.kotak(Vector3(0.022, 0.022, 0.006), _polos(Color(0.75, 0.75, 0.75))))
 		jarum.append({"node": arm, "kunci": j.kunci, "maks": j.maks, "nilai": 0.0})
+		_label_jarum(kab, piv.translation, {"kv": "kV", "bp": "BAR", "amps": "A"}.get(j.kunci, ""), font_path)
+		if j.kunci == "amps":             # daerah merah di ujung skala
+			for i in 4:
+				var tanda := Spatial.new()
+				tanda.rotation.z = -deg2rad(135.0 + (0.83 + i * 0.055) * 270.0) + PI * 2.0
+				var garis: MeshInstance = aset.kotak(Vector3(0.026, 0.012, 0.001), _polos(Color(0.9, 0.12, 0.08)))
+				garis.translation = Vector3(0.082, 0, 0.001)
+				tanda.add_child(garis)
+				piv.add_child(tanda)
 	var warna := {"mesin": Color(0.2, 1, 0.35), "pintu": Color(1, 0.7, 0.1), "parkir": Color(1, 0.2, 0.1),
 		"darurat": Color(1, 0.2, 0.1), "selip": Color(1, 0.7, 0.1)}
 	for d in data.lampu:
@@ -243,15 +252,29 @@ func knob(name: String) -> Vector3:
 		"Tuas_Rem_Utama": Vector3(0, 0.24, 0), "Tuas_Rem_Lok": Vector3(0, 0.1, 0.05)}[name]
 	return tuas[name].global_transform.xform(lokal)
 
+func _label_jarum(induk: Spatial, pusat: Vector3, teks: String, font_path: String) -> void:
+	var d := DynamicFont.new()
+	d.font_data = load(font_path)
+	d.size = 36
+	d.use_filter = true
+	d.use_mipmaps = true
+	var l := Label3D.new()
+	l.font = d
+	l.text = teks
+	l.pixel_size = 0.0008
+	l.modulate = Color(0.88, 0.9, 0.92)
+	l.translation = pusat + Vector3(0, -0.056, 0.002)
+	induk.add_child(l)
+
 func update_cab(sim, dt: float, over: bool) -> void:
 	_blink += dt
 	var k: float = min(1.0, dt * 9.0)
 	for j in jarum:
 		var target := 0.0
 		match j.kunci:
-			"speed": target = sim.kmh()
+			"kv": target = sim.rpm / 600.0 if sim.engine == 2 else 0.0
 			"bp": target = sim.bp
-			"mr": target = sim.mr
+			"amps": target = sim.amps
 		j.nilai = lerp(j.nilai, target, min(1.0, dt * 7.0))
 		j.node.rotation.z = -deg2rad(135.0 + clamp(j.nilai / j.maks, 0.0, 1.0) * 270.0) + PI * 2.0
 	var th: Spatial = tuas["Tuas_Throttle"]

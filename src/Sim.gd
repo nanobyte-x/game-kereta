@@ -68,7 +68,7 @@ func toggle_battery() -> void:
 	activity()
 	if battery:
 		if engine != 0 or abs(speed) > 0.1:
-			say("Matikan mesin dan hentikan kereta dulu", true)
+			say(tr("Matikan mesin dan hentikan kereta dulu"), true)
 			return
 		battery = false
 		headlight = 0
@@ -81,27 +81,27 @@ func toggle_engine() -> void:
 	activity()
 	if engine != 0:
 		if abs(speed) > 0.1:
-			say("Mesin tidak bisa dimatikan saat kereta berjalan", true)
+			say(tr("Mesin tidak bisa dimatikan saat kereta berjalan"), true)
 			return
 		engine = 0
 		throttle = 0
-		say("Mesin dimatikan")
+		say(tr("Mesin dimatikan"))
 		return
 	if not battery:
-		say("Nyalakan AKI dulu", true)
+		say(tr("Nyalakan AKI dulu"), true)
 	elif reverser != 0 or throttle != 0:
-		say("Posisikan reverser NETRAL dan gas 0", true)
+		say(tr("Posisikan reverser NETRAL dan gas 0"), true)
 	else:
 		engine = 1
 		start_t = 0.0
-		say("Menghidupkan mesin...")
+		say(tr("Menghidupkan mesin..."))
 		emit_signal("event", "starter")
 
 # sentuhan manual membatalkan Otomatis
 func _manual() -> void:
 	if auto:
 		auto = false
-		say("Otomatis dimatikan: kendali manual")
+		say(tr("Otomatis dimatikan: kendali manual"))
 
 func set_throttle(n: int) -> void:
 	activity()
@@ -112,7 +112,7 @@ func set_throttle(n: int) -> void:
 	if n == throttle:
 		return
 	if n > 0 and emergency:
-		say("Rem darurat aktif: reset dulu", true)
+		say(tr("Rem darurat aktif: reset dulu"), true)
 		return
 	throttle = n
 	emit_signal("event", "notch")
@@ -124,9 +124,9 @@ func set_reverser(d: int) -> void:
 	if d == reverser:
 		return
 	if throttle != 0:
-		say("Turunkan gas ke 0 dulu", true)
+		say(tr("Turunkan gas ke 0 dulu"), true)
 	elif abs(speed) > 0.3:
-		say("Reverser hanya bisa dipindah saat berhenti", true)
+		say(tr("Reverser hanya bisa dipindah saat berhenti"), true)
 	else:
 		reverser = d
 		emit_signal("event", "switch")
@@ -154,7 +154,7 @@ func toggle_parking() -> void:
 	activity()
 	_manual()
 	if not parking and abs(speed) > 0.3:
-		say("Rem parkir hanya saat berhenti", true)
+		say(tr("Rem parkir hanya saat berhenti"), true)
 		return
 	parking = not parking
 	emit_signal("event", "switch")
@@ -165,7 +165,7 @@ func apply_emergency(reason: String) -> void:
 	emergency = true
 	throttle = 0
 	train_brake = 6
-	say("REM DARURAT! " + reason, true)
+	say(tr("REM DARURAT! %s") % tr(reason), true)
 	emit_signal("event", "emergency")
 
 func toggle_emergency() -> void:
@@ -174,16 +174,16 @@ func toggle_emergency() -> void:
 	if not emergency:
 		apply_emergency("Tombol darurat ditekan")
 	elif abs(speed) > 0.1:
-		say("Tunggu kereta berhenti untuk reset darurat", true)
+		say(tr("Tunggu kereta berhenti untuk reset darurat"), true)
 	else:
 		emergency = false
 		train_brake = 5
-		say("Darurat direset. Lepas rem untuk mengisi pipa rem.")
+		say(tr("Darurat direset. Lepas rem untuk mengisi pipa rem."))
 
 func toggle_doors() -> void:
 	activity()
 	if abs(speed) > 0.1:
-		say("Pintu hanya bisa dibuka saat berhenti", true)
+		say(tr("Pintu hanya bisa dibuka saat berhenti"), true)
 		return
 	doors_open = not doors_open
 	emit_signal("event", "door")
@@ -191,7 +191,7 @@ func toggle_doors() -> void:
 func cycle_headlight() -> void:
 	activity()
 	if not battery:
-		say("Nyalakan AKI dulu", true)
+		say(tr("Nyalakan AKI dulu"), true)
 		return
 	headlight = (headlight + 1) % 3
 	emit_signal("event", "switch")
@@ -199,7 +199,7 @@ func cycle_headlight() -> void:
 func toggle_cab_light() -> void:
 	activity()
 	if not battery:
-		say("Nyalakan AKI dulu", true)
+		say(tr("Nyalakan AKI dulu"), true)
 		return
 	cab_light = not cab_light
 	emit_signal("event", "switch")
@@ -222,7 +222,7 @@ func start_stop() -> void:
 	stop_rate = abs(speed) / 10.0
 	train_brake = 3
 	emit_signal("event", "air_apply")
-	say("Mematikan kereta: berhenti dalam 10 detik")
+	say(tr("Mematikan kereta: berhenti dalam 10 detik"))
 
 func _shutdown() -> void:
 	stopping = false
@@ -231,7 +231,7 @@ func _shutdown() -> void:
 	throttle = 0
 	train_brake = 5
 	parking = true
-	say("Kereta dimatikan")
+	say(tr("Kereta dimatikan"))
 
 # ---------------------------------------------------------------- fisika
 func step(dt: float) -> void:
@@ -278,7 +278,7 @@ func _engine(dt: float) -> void:
 		target = 180.0
 		if start_t > 3.0:
 			engine = 2
-			say("Mesin hidup")
+			say(tr("Mesin hidup"))
 	elif engine == 2:
 		target = 330.0 + throttle * 90.0
 	rpm = move_toward(rpm, target, (220.0 if target > rpm else 160.0) * dt)
@@ -318,7 +318,7 @@ func _vigilance(dt: float) -> void:
 	vigilance_t += dt
 	if vigilance_t > 45.0 and not vigilance_alarm:
 		vigilance_alarm = true
-		say("Tekan WASPADA!", true)
+		say(tr("Tekan WASPADA!"), true)
 	if vigilance_t > 55.0:
 		apply_emergency("Masinis tidak merespons")
 

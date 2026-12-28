@@ -38,6 +38,10 @@ texture={
 
 pointing/emulate_touch_from_mouse=true
 
+[locale]
+
+fallback="id"
+
 [rendering]
 
 quality/driver/driver_name="GLES2"

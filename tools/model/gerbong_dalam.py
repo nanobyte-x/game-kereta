@@ -512,7 +512,7 @@ def kabin():
         k.blok(b[0], b[1], b[2], b[3])
     info = {"tembok": k.tembok, "pintu_belakang": [0.0, -(k.y0 - 0.06)], "pintu_luar": {"z0": 1.0, "z1": 1.95},
             "kursi": g((0, 1.0, F)), "mata": g((0, 1.02, F + 1.42)),
-            "jarum": [{"pos": g((x, 2.172, F + 1.0)), "kunci": kk, "maks": mx} for x, kk, mx in ((0.0, "speed", 140.0), (-0.38, "bp", 10.0), (0.38, "mr", 12.0))],
+            "jarum": [{"pos": g((x, 2.172, F + 1.0)), "kunci": kk, "maks": mx} for x, kk, mx in ((-0.38, "kv", 2.0), (0.0, "bp", 10.0), (0.38, "amps", 1500.0))],
             "lampu": [{"pos": g((x, 2.19, F + 1.075)), "nama": n} for x, n in ((0.71, "mesin"), (0.77, "pintu"), (0.83, "parkir"), (0.89, "darurat"), (0.935, "selip"))],
             "layar": {"pos": g((-0.83, 2.232, F + 0.98)), "w": 0.28, "h": 0.19}}
     return k, info

@@ -129,7 +129,7 @@ func update(dt: float, tombol_tangan: bool) -> void:
 		cari_bidikan()
 		if tombol_tangan and bidikan != null and not _lepas_dulu:
 			if barang.ditumpangi(bidikan):
-				emit_signal("pesan", "Ada barang di atasnya, angkat itu dulu", true)
+				emit_signal("pesan", tr("Ada barang di atasnya, angkat itu dulu"), true)
 				_lepas_dulu = true
 				tahan = 0.0
 				return
@@ -186,7 +186,7 @@ func taruh() -> bool:
 	if pegang == null:
 		return false
 	if not sah:
-		emit_signal("pesan", "Tidak muat di situ", true)
+		emit_signal("pesan", tr("Tidak muat di situ"), true)
 		return false
 	pegang.node.material_override = aset.mat_bake("benda")
 	barang.daftar.append(pegang)
@@ -216,7 +216,7 @@ func konsumsi() -> void:
 	var j := jenis()
 	if not j in ["makanan", "minuman"]:
 		return
-	emit_signal("pesan", "%s %s" % ["Makan" if j == "makanan" else "Minum", nama().to_lower()], false)
+	emit_signal("pesan", tr("Makan %s" if j == "makanan" else "Minum %s") % tr(nama()).to_lower(), false)
 	emit_signal("bunyi", "eat" if j == "makanan" else "drink")
 	pegang.node.queue_free()
 	pegang = null

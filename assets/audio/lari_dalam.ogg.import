@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/lari_dalam.ogg-4f8259b396e65bffa57ad9931cab981d.oggstr"
+
+[deps]
+
+source_file="res://assets/audio/lari_dalam.ogg"
+dest_files=[ "res://.import/lari_dalam.ogg-4f8259b396e65bffa57ad9931cab981d.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

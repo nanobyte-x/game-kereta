@@ -3,8 +3,11 @@
 Game Android (Godot **3.5.2**, GLES2, GDScript). Survival di dunia beku; kereta 3 gerbong jadi rumah berjalan.
 Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 
-## Status (27 Des 2026)
-- Versi **0.5** di `main` (artifact `last-train-apk`).
+## Status (28 Des 2026)
+- Versi **0.6** di `main` (artifact `last-train-apk`).
+- 0.6 (tahap 2): HUD baru sesuai contoh desain, menu Pengaturan 6 tab, audio dari rekaman pengguna, bahasa
+  Indonesia/Inggris, meteran kabin kV/BAR/A. Belum ada sistem penumpang (HUD menampilkan 1/5 apa adanya).
+  Ping dan chat di Pengaturan sengaja nonaktif (belum ada mode online).
 - 0.5 (tahap 1 dari `ROADMAP.md`): tembok gerbong/kabin putih bersih tanpa noda (`tekstur.py` `bersih.jpg`),
   daun pintu dalam bersih, cat luar bersih, cermin lebih sempit, termos biru di meja masinis digeser ke kiri,
   papan perkakas baru (`tools/model/perkakas.py`), rel tidak belang (bantalan jauh dilukis di tekstur),
@@ -36,6 +39,13 @@ Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 - Dokumen desain (`File.md`, `Info.md`), gambar referensi, karakter, dan ikon asli ada di `Lengkap.zip` milik
   pengguna, **tidak** disimpan di repo ini (repo publik). Minta dilampirkan lagi bila perlu.
 
+## HUD, bahasa, suara
+- Teks ditulis dalam bahasa Indonesia; terjemahan Inggris ditambahkan di `Bahasa.gd` dan dipanggil dengan `tr()`.
+  `locale/fallback` harus tetap `"id"`.
+- Pengaturan di `user://atur.cfg` (`Atur.gd`), terpisah dari `simpan.json`.
+- Ikon HUD: `tools/ui/buat_ikon.py <Last-Train.png>`; urutan nama harus sama dengan `Gaya.IKON`.
+- Audio: `tools/audio/olah.py <folder Audio dari Games.zip>`. Titik loop klakson ditulis di `Sfx.gd`.
+
 ## Susunan
 - `src/` kode game; `test/test_sim.gd`, `test/test_game.gd` tes; `.github/workflows/android.yml` build APK.
 - `tools/model/*.py` pembuat model (Blender `bpy`, bake Cycles ke atlas). `CEPAT=1` untuk bake kasar.
@@ -46,6 +56,8 @@ Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 - Tata letak barang ada di `tools/model/gerbong_dalam.py` **dan** `assets/lt/tinggal.json`; ubah keduanya.
 
 ## Jebakan yang sudah ketemu
+- Label3D billboard tampil terbalik di viewport `render_target_v_flip`; arahkan manual memakai basis kamera.
+- `godot3-server` tidak mengirim `Input.parse_input_event` sendiri; panggil `Input.flush_buffered_events()` di tes.
 - Impor: jangan `--editor --quit` (impor terpotong). Jalankan editor, hentikan setelah `tools/cek_impor.py` lolos.
   Sesudahnya `git checkout assets/tex/decal.png.import`.
 - Tes pakai `godot3-server`. Lewat xvfb, delta terlalu besar dan tes gagal palsu.

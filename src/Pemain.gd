@@ -26,6 +26,8 @@ var orbit_dist := 24.0
 var fov := 70.0
 var cam: Camera
 var model: Spatial
+var label_nama: Label3D
+var _nama_ya := true
 var anim: AnimationPlayer
 var _hadap := 0.0
 var _langkah := 0.0
@@ -73,6 +75,27 @@ func _model() -> void:
 				anim.get_animation(nm).loop = true
 		anim.playback_default_blend_time = 0.2
 		anim.play("idle")
+	var d := DynamicFont.new()
+	d.font_data = load("res://assets/font/Inter-Bold.otf")
+	d.size = 48
+	d.outline_size = 5
+	d.outline_color = Color(0.0, 0.05, 0.12, 0.9)
+	d.use_filter = true
+	label_nama = Label3D.new()
+	label_nama.font = d
+	label_nama.pixel_size = 0.0027
+	label_nama.layers = aset.LAPIS_PEMAIN
+	label_nama.visible = false
+	add_child(label_nama)
+
+# nama di atas karakter (hanya terlihat di kamera orang ketiga)
+func nama_tampil(ya: bool, teks: String) -> void:
+	_nama_ya = ya
+	label_nama.text = teks
+
+# kecepatan jalan sekarang, untuk suara langkah
+func laju() -> float:
+	return 0.0 if duduk else _gerak
 
 # tekstur karakter disimpan terpisah dari model (lihat tools/ringankan_karakter.py)
 func _tekstur(mesh: Mesh) -> void:
@@ -265,7 +288,7 @@ func _jalan_luar(d: Vector3, dt: float) -> void:
 		pos = awal
 		if peringatan_t <= 0.0:
 			peringatan_t = 4.0
-			emit_signal("pesan", "Badai terlalu dingin. Jangan jauh-jauh dari kereta")
+			emit_signal("pesan", tr("Badai terlalu dingin. Jangan jauh-jauh dari kereta"))
 	var lt: float = world.lantai(pos, s)
 	pos.y = move_toward(pos.y, lt, (5.0 if lt < pos.y else 3.0) * dt)
 
@@ -327,6 +350,11 @@ func update_kamera(dt: float) -> void:
 		cam.global_transform = Transform(t.basis * b, t.xform(pos + Vector3(0, MATA + goyang, 0)))
 	cam.cull_mask = 0xFFFFF if tp else (0xFFFFF & ~aset.LAPIS_PEMAIN)
 	_update_model(t, tampak, dt)
+	label_nama.visible = _nama_ya and tp and model.visible
+	if label_nama.visible:
+		# menghadap layar; billboard bawaan tampil terbalik di viewport yang di-v_flip
+		label_nama.global_transform = Transform(cam.global_transform.basis,
+			model.global_transform.origin + Vector3(0, 1.55 if duduk else 1.9, 0))
 
 func _kamera_kena(q: Vector3) -> bool:
 	if dalam:

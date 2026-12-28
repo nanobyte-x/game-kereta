@@ -1,8 +1,17 @@
 extends Node
-# Suara dibuat dari kode (tanpa file audio).
+# Suara: rekaman dari assets/audio (klakson, langkah, makan, minum, klik, musik stasiun)
+# ditambah bunyi buatan kode (mesin, rel, angin, tuas). Jalur: Musik, Efek, Lingkungan,
+# dan Redam (klakson terdengar dari dalam gerbong).
 
 const RATE := 22050
+const AUDIO := "res://assets/audio/"
+const KAKI := ["jalan_dalam", "jalan_salju", "lari_dalam", "lari_salju"]
+const LINGKUNGAN := ["engine", "hiss", "roll", "comp", "wind", "clack", "beep", "door", "starter", "air"]
 var players := {}
+var _kaki := {}
+var _musik := 0.0
+var _klakson_t := 0.0             # lama klakson berbunyi
+var _klakson_lepas := 0.0         # lama sejak tombol dilepas
 var _noise := RandomNumberGenerator.new()
 var _clack := 0.0
 var _clack2 := -1.0
@@ -10,15 +19,119 @@ var _beep := 0.0
 
 func _ready() -> void:
 	_noise.seed = 5
+	_jalur()
 	players["engine"] = _player(_make("engine", 1.0), true)
-	players["horn"] = _player(_make("horn", 0.5), true)
 	players["hiss"] = _player(_make("hiss", 1.0), true)
 	players["roll"] = _player(_make("roll", 1.0), true)
 	players["comp"] = _player(_make("comp", 0.5), true)
 	players["wind"] = _player(_make("wind", 3.0), true)
-	for n in ["clack", "switch", "notch", "beep", "door", "starter", "air", "step", "eat", "drink", "pick", "place"]:
+	for n in ["clack", "switch", "notch", "beep", "door", "starter", "air", "pick", "place"]:
 		players[n] = _player(_make(n, {"clack": 0.12, "switch": 0.05, "notch": 0.07, "beep": 0.18, "door": 0.9, "starter": 3.0, "air": 0.7,
-			"step": 0.1, "eat": 0.8, "drink": 0.9, "pick": 0.12, "place": 0.15}[n]), false)
+			"pick": 0.12, "place": 0.15}[n]), false)
+	for n in players:
+		players[n].bus = "Lingkungan" if n in LINGKUNGAN else "Efek"
+
+	# rekaman
+	var klakson: AudioStreamSample = load(AUDIO + "klakson.wav")
+	klakson.loop_mode = AudioStreamSample.LOOP_FORWARD      # bunyi ditahan selama tombol ditekan
+	klakson.loop_begin = int(1.4 * 22050)
+	klakson.loop_end = int(5.1 * 22050) - 1
+	_berkas("horn", klakson, "Efek")
+	_berkas("klik", load(AUDIO + "klik.wav"), "Efek")
+	_berkas("eat", load(AUDIO + "makan.wav"), "Efek")
+	_berkas("drink", load(AUDIO + "minum.wav"), "Efek")
+	for n in KAKI:
+		var k: AudioStreamOGGVorbis = load(AUDIO + n + ".ogg")
+		k.loop = true
+		_berkas(n, k, "Efek")
+		_kaki[n] = 0.0
+	var musik: AudioStreamOGGVorbis = load(AUDIO + "musik_stasiun.ogg")
+	musik.loop = true
+	_berkas("musik", musik, "Musik")
+
+func _berkas(n: String, s: AudioStream, jalur: String) -> void:
+	var p := AudioStreamPlayer.new()
+	p.stream = s
+	p.bus = jalur
+	add_child(p)
+	players[n] = p
+
+func _jalur() -> void:
+	for n in ["Musik", "Efek", "Lingkungan", "Redam"]:
+		if AudioServer.get_bus_index(n) >= 0:      # masih ada sejak adegan sebelumnya
+			continue
+		var i := AudioServer.bus_count
+		AudioServer.add_bus(i)
+		AudioServer.set_bus_name(i, n)
+		AudioServer.set_bus_send(i, "Efek" if n == "Redam" else "Master")
+		if n == "Redam":
+			var lp := AudioEffectLowPassFilter.new()
+			lp.cutoff_hz = 850.0
+			AudioServer.add_bus_effect(i, lp)
+
+# volume 0..100 untuk tiap jalur
+func volume(utama: int, musik: int, efek: int, lingkungan: int) -> void:
+	var nilai := {"Master": utama, "Musik": musik, "Efek": efek, "Lingkungan": lingkungan}
+	for n in nilai:
+		var i := AudioServer.get_bus_index(n)
+		AudioServer.set_bus_mute(i, nilai[n] <= 0)
+		AudioServer.set_bus_volume_db(i, linear2db(max(nilai[n], 1) / 100.0))
+
+# klakson: redup dari dalam gerbong, keras dari depan lokomotif
+func klakson(nyala: bool, di_dalam: bool, di_depan: bool, dt: float) -> void:
+	var p: AudioStreamPlayer = players["horn"]
+	p.bus = "Redam" if di_dalam else "Efek"
+	var db := -3.0 if di_dalam else (1.0 if di_depan else -5.0)
+	if nyala:
+		if not p.playing or _klakson_lepas > 0.0:
+			p.play()
+			_klakson_t = 0.0
+		_klakson_lepas = 0.0
+		_klakson_t += dt
+		p.volume_db = db
+		return
+	if not p.playing:
+		return
+	_klakson_t += dt
+	if _klakson_t < 0.8:            # sentuhan singkat tetap terdengar
+		p.volume_db = db
+		return
+	_klakson_lepas += dt
+	p.volume_db = db - _klakson_lepas * 90.0
+	if _klakson_lepas > 0.35:
+		p.stop()
+		_klakson_lepas = 0.0
+
+# langkah kaki mengikuti kecepatan jalan dan tempat berpijak
+func langkah(kecepatan: float, di_dalam: bool, dt: float) -> void:
+	var lari := kecepatan > 3.0
+	var pilih := ""
+	if kecepatan > 0.3:
+		pilih = ("lari" if lari else "jalan") + ("_dalam" if di_dalam else "_salju")
+	for n in KAKI:
+		var p: AudioStreamPlayer = players[n]
+		_kaki[n] = move_toward(_kaki[n], 1.0 if n == pilih else 0.0, dt * 8.0)
+		if _kaki[n] <= 0.01:
+			if p.playing:
+				p.stop()
+			continue
+		p.volume_db = -5.0 + linear2db(_kaki[n])
+		if n == pilih:
+			p.pitch_scale = clamp(kecepatan / (4.3 if lari else 2.2), 0.85, 1.1)
+		if not p.playing:
+			p.play()
+
+# musik stasiun: makin dekat stasiun makin jelas
+func musik(jarak: float, di_dalam: bool, dt: float) -> void:
+	var p: AudioStreamPlayer = players["musik"]
+	_musik = move_toward(_musik, clamp((120.0 - jarak) / 85.0, 0.0, 1.0), dt * 0.4)
+	if _musik <= 0.01:
+		if p.playing:
+			p.stop()
+		return
+	p.volume_db = (-10.0 if di_dalam else -5.0) + linear2db(_musik)
+	if not p.playing:
+		p.play()
 
 func _player(s: AudioStreamSample, loop: bool) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
@@ -45,10 +158,6 @@ func _make(kind: String, secs: float) -> AudioStreamSample:
 				lp += (w - lp) * 0.08
 				var beat := 0.65 + 0.35 * sin(TAU * 12.0 * t)
 				v = (sin(TAU * 36.0 * t) * 0.45 + sin(TAU * 72.0 * t + 0.6) * 0.25 + sin(TAU * 108.0 * t) * 0.14 + lp * 0.9) * beat * 0.6
-			"horn":
-				v = 0.0
-				for hz in [310.0, 370.0, 466.0]:
-					v += sin(TAU * hz * t) * 0.2 + sin(TAU * hz * 2.0 * t) * 0.09 + sin(TAU * hz * 3.0 * t) * 0.04
 			"hiss":
 				lp += (w - lp) * 0.5
 				v = (w - lp) * 0.5
@@ -75,14 +184,6 @@ func _make(kind: String, secs: float) -> AudioStreamSample:
 			"wind":
 				lp += (w - lp) * (0.02 + 0.012 * sin(TAU * t / secs))
 				v = lp * 3.0 * (0.75 + 0.25 * sin(TAU * 2.0 * t / secs))
-			"step":
-				lp += (w - lp) * 0.25
-				v = lp * 1.4 * exp(-t * 45.0)
-			"eat":
-				lp += (w - lp) * 0.4
-				v = (w - lp) * 0.9 * max(0.0, sin(TAU * 4.5 * t)) * (1.0 - t / secs)
-			"drink":
-				v = sin(TAU * (260.0 + 130.0 * fmod(t * 4.0, 1.0)) * t) * 0.3 * max(0.0, sin(TAU * 4.0 * t))
 			"pick":
 				v = sin(TAU * (400.0 + 2500.0 * t) * t) * 0.35 * sin(PI * t / secs)
 			"place":
@@ -120,7 +221,6 @@ func wind(amount: float) -> void:
 
 func update_sfx(sim, dt: float, inside: bool, over: bool) -> void:
 	_loop("engine", (0.4 + sim.rpm / 1800.0) if sim.rpm > 20 else 0.0, -8.0 if inside else -3.0, 0.45 + sim.rpm / 520.0)
-	_loop("horn", 1.0 if (sim.horn and sim.battery) else 0.0, -4.0)
 	var air := clamp(abs(sim.bp - (0.0 if sim.emergency else sim.BRAKE_BP[sim.train_brake])) * 1.3, 0.0, 1.0)
 	_loop("hiss", air if air > 0.03 else 0.0, -12.0)
 	var v: float = abs(sim.speed)

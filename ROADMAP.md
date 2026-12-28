@@ -7,8 +7,8 @@ Tiap tahap menghasilkan APK yang bisa dites.
 | Tahap | Isi | Status |
 |---|---|---|
 | 1 | Revisi tampilan: tembok putih bersih, cermin lebih kecil, gelas biru digeser, alat dinding, rel tidak belang, matahari/bulan | v0.5 |
-| 2 | HUD & kabin baru, menu Pengaturan (Tampilan, Kontrol, Grafis, Audio, Bahasa, Tentang), audio, bahasa Indonesia/Inggris | berikutnya |
-| 3 | Layar loading (tips, bar progres) dan Lobby | |
+| 2 | HUD & kabin baru, menu Pengaturan (Tampilan, Kontrol, Grafis, Audio, Bahasa, Tentang), audio, bahasa Indonesia/Inggris | v0.6 |
+| 3 | Layar loading (tips, bar progres) dan Lobby | berikutnya |
 | 4 | Koin, Toko (Beli & Upgrade), inventory, 50 nama stasiun | |
 | 5 | Misi harian/mingguan, Pencapaian, Kelas | |
 | 6 | Pemandangan Lobby (taman, air terjun) dan pemolesan performa | |
