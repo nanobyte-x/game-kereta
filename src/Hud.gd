@@ -288,7 +288,7 @@ func _drag(i: int, p: Vector2, rel: Vector2) -> void:
 	_touch[i].pos = p
 	if id == "joy":
 		var d: Vector2 = (p - _touch[i].awal) / RJ
-		lari = d.length() > 1.35
+		lari = d.length() > 1.6         # harus ditarik jelas keluar lingkaran
 		joy = d.limit_length(1.0)
 	elif id.begins_with("lever:"):
 		var lv := id.substr(6)
@@ -466,7 +466,7 @@ func _joystick(v: Vector2) -> void:
 		var sisi := arah.rotated(PI * 0.5)
 		var u := pusat + arah * (RJ - 8)
 		draw_colored_polygon(PoolVector2Array([u, u - arah * 11 + sisi * 9, u - arah * 11 - sisi * 9]), Color(1, 1, 1, 0.6))
-	draw_circle(pusat + joy * RJ * (1.45 if lari else 1.0), 34, Color(0.72, 0.82, 1.0, 0.55 if lari else 0.34))
+	draw_circle(pusat + joy * RJ * (1.6 if lari else 1.0), 34, Color(0.72, 0.82, 1.0, 0.55 if lari else 0.34))
 
 func _draw() -> void:
 	var v := view_size()
@@ -532,7 +532,7 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, v), Color(0.01, 0.02, 0.05, 0.62))
 		var rp := Rect2(floor(v.x * 0.5 - 450), floor(v.y * 0.5 - 250), 900, 500)
 		gaya.panel(self, rp, 22)
-		gaya.tengah(self, Rect2(rp.position + Vector2(0, 18), Vector2(rp.size.x, 52)), "LAST TRAIN  v0.6", 36, Gaya.KUNING)
+		gaya.tengah(self, Rect2(rp.position + Vector2(0, 18), Vector2(rp.size.x, 52)), "LAST TRAIN  v0.6.1", 36, Gaya.KUNING)
 		var y := rp.position.y + 88
 		for t in HELP:
 			gaya.tengah(self, Rect2(rp.position.x + 20, y, rp.size.x - 40, 34), tr(t), 18, Color.white, false)

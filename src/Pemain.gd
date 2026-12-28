@@ -141,7 +141,7 @@ func gerak(joy: Vector2, lari: bool, dt: float) -> void:
 		var f := maju()
 		var r := Vector3(-f.z, 0, f.x)
 		arah = (r * joy.x - f * joy.y).normalized()
-	var v := (4.3 if lari else 2.2) * kuat
+	var v := (4.3 if lari else 1.5) * kuat
 	_gerak = v if arah != Vector3.ZERO else 0.0
 	var d := arah * v * dt
 	if dalam:

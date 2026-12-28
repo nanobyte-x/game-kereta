@@ -4,7 +4,8 @@ Game Android (Godot **3.5.2**, GLES2, GDScript). Survival di dunia beku; kereta 
 Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 
 ## Status (28 Des 2026)
-- Versi **0.6** di `main` (artifact `last-train-apk`).
+- Versi **0.6.1** di `main` (artifact `last-train-apk`). Pengguna sudah menguji 0.6: lancar, belum ada bug.
+- 0.6.1: jalan biasa dipelankan 2,2 -> 1,5 m/s (terasa seperti lari), lari baru aktif bila joystick ditarik 1,6x.
 - 0.6 (tahap 2): HUD baru sesuai contoh desain, menu Pengaturan 6 tab, audio dari rekaman pengguna, bahasa
   Indonesia/Inggris, meteran kabin kV/BAR/A. Belum ada sistem penumpang (HUD menampilkan 1/5 apa adanya).
   Ping dan chat di Pengaturan sengaja nonaktif (belum ada mode online).

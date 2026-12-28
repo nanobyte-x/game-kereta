@@ -117,7 +117,7 @@ func langkah(kecepatan: float, di_dalam: bool, dt: float) -> void:
 			continue
 		p.volume_db = -5.0 + linear2db(_kaki[n])
 		if n == pilih:
-			p.pitch_scale = clamp(kecepatan / (4.3 if lari else 2.2), 0.85, 1.1)
+			p.pitch_scale = clamp(kecepatan / (4.3 if lari else 1.65), 0.85, 1.1)
 		if not p.playing:
 			p.play()
 
