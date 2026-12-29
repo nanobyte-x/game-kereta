@@ -1,7 +1,7 @@
 # Last Train
 
 Game kereta bertahan hidup di dunia beku tahun 2080, untuk Android (Godot 3.5, GLES2).
-Versi **0.6.1**: HUD dan menu Pengaturan baru, suara, dan pilihan bahasa Indonesia / Inggris. Rencana berikutnya ada di [ROADMAP.md](ROADMAP.md).
+Versi **0.7**: layar loading dan Lobby (tempat berkumpul sebelum berangkat). Rencana berikutnya ada di [ROADMAP.md](ROADMAP.md).
 
 ## Ambil APK
 1. Buka tab **Actions** di GitHub, pilih jalankan **Build APK** yang paling baru (centang hijau).
@@ -9,6 +9,11 @@ Versi **0.6.1**: HUD dan menu Pengaturan baru, suara, dan pilihan bahasa Indones
 3. Ekstrak, buka `last-train.apk`, izinkan pemasangan dari sumber ini.
 
 Ini APK uji coba (debug), bukan untuk Play Store.
+
+## Lobby
+Game terbuka di Lobby. Injak **kotak cahaya** di tengah (atau tekan **Mulai Main**), lalu pilih **MULAI**.
+Di Lobby bisa jalan, lari, lompat, naik tangga, dan duduk di bangku. Toko, Kelas, Misi, Pencapaian, dan
+Inventaris baru berupa tempatnya; isinya menyusul. Dari permainan, **MENU > Kembali ke Lobby**.
 
 ## Cara main
 | Aksi | HP | PC |
@@ -39,6 +44,9 @@ dan pantulan di air (pantulan baru ada di cermin gerbong kamar).
 ## Struktur
 | Berkas | Isi |
 |---|---|
+| `src/App.gd` | Pintu masuk: pindah antara Lobby dan permainan |
+| `src/Lobi.gd`, `src/LobiHud.gd`, `src/Muat.gd` | Lobby dan layar loading |
+| `src/Karakter.gd` | Model karakter (dipakai Lobby dan permainan) |
 | `src/Main.gd` | Waktu, Otomatis/Stop, simpan, menghubungkan semuanya |
 | `src/Pemain.gd` | Jalan, naik/turun kereta, kamera, karakter, cermin |
 | `src/Pegang.gd`, `src/Barang.gd` | Angkat, putar, taruh, makan/minum, tabrakan barang |

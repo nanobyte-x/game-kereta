@@ -1,8 +1,13 @@
 extends Spatial
 # Last Train: perakit dunia, kereta, pemain, barang, waktu, mode Otomatis, simpan.
+# Di bawah App.gd dunia dibangun bertahap (LANGKAH) supaya layar loading bisa bergerak.
+
+signal ke_lobi()
 
 const Atur := preload("res://src/Atur.gd")
 const Bahasa := preload("res://src/Bahasa.gd")
+const Kecerahan := preload("res://src/Kecerahan.gd")
+const LANGKAH := ["_muat_dasar", "_muat_dunia", "_muat_kereta", "_muat_barang", "_muat_pemain", "_muat_hud"]
 
 const F := 1.25
 const SIMPAN := "user://simpan.json"
@@ -38,7 +43,10 @@ var layar3d
 var sun: DirectionalLight
 var menu
 var atur
-var _terang: ColorRect
+var kecerahan
+var bertahap := false               # true: langkah muat dipanggil satu per satu oleh App
+var siap := false
+var _tersimpan := {}
 
 var fase := 0
 var fase_t := 0.0
@@ -59,9 +67,17 @@ var _stopping_lalu := false
 func _ready() -> void:
 	get_tree().set_auto_accept_quit(false)
 	get_tree().set_quit_on_go_back(false)
-	atur = Atur.new()
-	atur.muat(_baca_simpanan())
-	Bahasa.pasang(atur.d.bahasa)
+	set_process(false)
+	set_physics_process(false)
+	if not bertahap:
+		for f in LANGKAH:
+			call(f)
+
+func _muat_dasar() -> void:
+	if atur == null:
+		atur = Atur.new()
+		atur.muat(baca_simpanan())
+		Bahasa.pasang(atur.d.bahasa)
 	sim = load("res://src/Sim.gd").new()
 	track = load("res://src/Track.gd").new()
 	mats = load("res://src/Materials.gd").new()
@@ -70,14 +86,20 @@ func _ready() -> void:
 	layar3d = load("res://src/Layar3D.gd").new()
 	add_child(layar3d)
 	_environment()
+
+func _muat_dunia() -> void:
 	world = load("res://src/World.gd").new()
 	layar3d.vp.add_child(world)
 	world.build(track, mats, aset)
 
+
+func _muat_kereta() -> void:
 	train = load("res://src/Train.gd").new()
 	layar3d.vp.add_child(train)
 	train.build(track, mats, aset, sim, "res://assets/font/DejaVuSans-Bold.ttf")
 
+
+func _muat_barang() -> void:
 	var st_isi := []                   # barang toko ikut disembunyikan bila jauh
 	for st in world.stasiun:
 		st_isi.append(st.isi)
@@ -88,10 +110,11 @@ func _ready() -> void:
 	barang.dunia_node = dunia_node
 
 	sim.distance = track.stations[0].s
-	var tersimpan := _muat()
+	_tersimpan = _muat()
 	train.update_train(sim.distance, 0.0, 0.0)
-	_isi_barang(tersimpan)
+	_isi_barang(_tersimpan)
 
+func _muat_pemain() -> void:
 	pemain = load("res://src/Pemain.gd").new()
 	layar3d.vp.add_child(pemain)
 	pemain.setup(train, world, barang, sim, aset, track)
@@ -99,8 +122,11 @@ func _ready() -> void:
 	pegang = load("res://src/Pegang.gd").new()
 	pegang.setup(barang, pemain, train, world, aset, sim)
 
-	sfx = load("res://src/Sfx.gd").new()
-	add_child(sfx)
+
+func _muat_hud() -> void:
+	if sfx == null:
+		sfx = load("res://src/Sfx.gd").new()
+		add_child(sfx)
 
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -108,7 +134,7 @@ func _ready() -> void:
 	hud.sim = sim
 	hud.atur = atur
 	layer.add_child(hud)
-	hud.help = tersimpan.empty()
+	hud.help = _tersimpan.empty()
 	menu = load("res://src/Menu.gd").new()
 	menu.hud = hud
 	menu.atur = atur
@@ -117,14 +143,9 @@ func _ready() -> void:
 	menu.connect("ubah", self, "_on_ubah")
 	menu.connect("aksi", self, "_on_aksi")
 	menu.connect("tutup", self, "_tutup_menu")
-	var atas_layar := CanvasLayer.new()          # lapisan kecerahan, di atas segalanya
-	atas_layar.layer = 20
-	add_child(atas_layar)
-	_terang = ColorRect.new()
-	_terang.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_terang.anchor_right = 1.0
-	_terang.anchor_bottom = 1.0
-	atas_layar.add_child(_terang)
+	if kecerahan == null:
+		kecerahan = Kecerahan.new()
+		add_child(kecerahan)
 
 	sim.connect("message", self, "_on_message")
 	sim.connect("event", self, "_on_event")
@@ -140,6 +161,9 @@ func _ready() -> void:
 	_langit()
 	pemain.update_kamera(0.0)
 	world.update_visibility(pemain.cam.global_transform.origin)
+	siap = true
+	set_process(true)
+	set_physics_process(true)
 
 func _environment() -> void:
 	env = Environment.new()
@@ -222,16 +246,7 @@ func _terapkan_suara() -> void:
 
 # kecerahan layar dan nama pemain
 func _terapkan_tampilan() -> void:
-	var k: int = atur.d.kecerahan
-	_terang.visible = k != 100
-	if k < 100:
-		_terang.material = null
-		_terang.color = Color(0, 0, 0, (100 - k) / 100.0 * 0.9)
-	else:
-		var m := CanvasItemMaterial.new()
-		m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-		_terang.material = m
-		_terang.color = Color(1, 1, 1, (k - 100) / 100.0 * 0.4)
+	kecerahan.terapkan(atur.d.kecerahan)
 	pemain.nama_tampil(atur.d.tampil_nama, tr("Penyintas"))
 
 # ---------------------------------------------------------------- menu Pengaturan
@@ -275,11 +290,21 @@ func _on_aksi(id: String) -> void:
 			fase_t = 0.0
 			_langit()
 			hud.show_message(tr("Waktu: %s") % tr(FASE[fase].nama.to_lower()))
+		"lobi":
+			_tutup_menu()
+			simpan()
+			emit_signal("ke_lobi")
 		"ulang":
 			var d := Directory.new()
 			d.remove(SIMPAN)
 			hud.menu = false
-			get_tree().reload_current_scene()
+			if bertahap:                    # kembali ke Lobby tanpa menyimpan lagi
+				siap = false
+				set_process(false)
+				set_physics_process(false)
+				emit_signal("ke_lobi")
+			else:
+				get_tree().reload_current_scene()
 		"keluar":
 			atur.simpan()
 			simpan()
@@ -291,7 +316,7 @@ func _klik() -> void:
 		Input.vibrate_handheld(12)
 
 # ---------------------------------------------------------------- simpan
-func _baca_simpanan() -> Dictionary:
+static func baca_simpanan() -> Dictionary:
 	var f := File.new()
 	if not f.file_exists(SIMPAN) or f.open(SIMPAN, File.READ) != OK:
 		return {}
@@ -302,7 +327,7 @@ func _baca_simpanan() -> Dictionary:
 	return d
 
 func _muat() -> Dictionary:
-	var d := _baca_simpanan()
+	var d := baca_simpanan()
 	if d.empty():
 		return d
 	sim.distance = float(d.get("jarak", sim.distance))
@@ -585,7 +610,7 @@ func _label_pintu() -> String:
 
 # ---------------------------------------------------------------- tombol keyboard (PC)
 func _unhandled_key_input(e: InputEventKey) -> void:
-	if not e.pressed or e.echo:
+	if not siap or not e.pressed or e.echo:
 		return
 	if hud.help:
 		hud.help = false
@@ -799,7 +824,7 @@ func _proses_tidur(dt: float) -> void:
 	hud.update()
 
 func _notification(what: int) -> void:
-	if not hud:
+	if not siap:
 		return
 	if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST:
 		if hud.help:

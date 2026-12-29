@@ -22,3 +22,8 @@ for p in glob.glob("assets/karakter/*.jpg.import"):
 for p in glob.glob("assets/ui/*.png.import"):
     ubah(p, {"compress/mode": 0, "flags/repeat": 0, "detect_3d": "false",
              "flags/mipmaps": "true" if p.endswith("ikon.png.import") else "false"})
+# ikon gedung Lobby (dipakai di dunia 3D dan HUD) dan latar layar loading
+for p in glob.glob("assets/ui/gedung/*.png.import"):
+    ubah(p, {"compress/mode": 0, "flags/repeat": 0, "flags/mipmaps": "true", "detect_3d": "false"})
+for p in glob.glob("assets/ui/*.jpg.import"):
+    ubah(p, {"compress/mode": 1, "compress/lossy_quality": 0.9, "flags/repeat": 0, "flags/mipmaps": "false", "detect_3d": "false"})

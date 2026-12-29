@@ -532,7 +532,7 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, v), Color(0.01, 0.02, 0.05, 0.62))
 		var rp := Rect2(floor(v.x * 0.5 - 450), floor(v.y * 0.5 - 250), 900, 500)
 		gaya.panel(self, rp, 22)
-		gaya.tengah(self, Rect2(rp.position + Vector2(0, 18), Vector2(rp.size.x, 52)), "LAST TRAIN  v0.6.1", 36, Gaya.KUNING)
+		gaya.tengah(self, Rect2(rp.position + Vector2(0, 18), Vector2(rp.size.x, 52)), "LAST TRAIN  v0.7", 36, Gaya.KUNING)
 		var y := rp.position.y + 88
 		for t in HELP:
 			gaya.tengah(self, Rect2(rp.position.x + 20, y, rp.size.x - 40, 34), tr(t), 18, Color.white, false)

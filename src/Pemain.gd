@@ -6,6 +6,7 @@ const F := 1.25
 const RADIUS := 0.25
 const MATA := 1.55
 const Barang := preload("res://src/Barang.gd")
+const Karakter := preload("res://src/Karakter.gd")
 
 var train
 var world
@@ -25,14 +26,11 @@ var orbit_pitch := 0.2
 var orbit_dist := 24.0
 var fov := 70.0
 var cam: Camera
-var model: Spatial
-var label_nama: Label3D
+var karakter
 var _nama_ya := true
-var anim: AnimationPlayer
 var _hadap := 0.0
 var _langkah := 0.0
 var _gerak := 0.0                  # kecepatan jalan saat ini
-var _duduk_pose := false
 var cermin_vp: Viewport
 var cermin_cam: Camera
 var cermin_quad: MeshInstance
@@ -58,56 +56,18 @@ func setup(t, w, b, s, a, tr) -> void:
 	_cermin()
 
 func _model() -> void:
-	model = (load("res://assets/karakter/character.glb") as PackedScene).instance() as Spatial
-	add_child(model)
-	for n in aset.semua(model):
-		if n is VisualInstance:
-			n.layers = aset.LAPIS_PEMAIN
-		if n is GeometryInstance:
-			n.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
-		if n is MeshInstance:
-			_tekstur(n.mesh)
-		if n is AnimationPlayer:
-			anim = n
-	if anim:
-		for nm in ["idle", "walk", "run"]:
-			if anim.has_animation(nm):
-				anim.get_animation(nm).loop = true
-		anim.playback_default_blend_time = 0.2
-		anim.play("idle")
-	var d := DynamicFont.new()
-	d.font_data = load("res://assets/font/Inter-Bold.otf")
-	d.size = 48
-	d.outline_size = 5
-	d.outline_color = Color(0.0, 0.05, 0.12, 0.9)
-	d.use_filter = true
-	label_nama = Label3D.new()
-	label_nama.font = d
-	label_nama.pixel_size = 0.0027
-	label_nama.layers = aset.LAPIS_PEMAIN
-	label_nama.visible = false
-	add_child(label_nama)
+	karakter = Karakter.new()
+	add_child(karakter)
+	karakter.setup(aset, aset.LAPIS_PEMAIN)
 
 # nama di atas karakter (hanya terlihat di kamera orang ketiga)
 func nama_tampil(ya: bool, teks: String) -> void:
 	_nama_ya = ya
-	label_nama.text = teks
+	karakter.label_nama.text = teks
 
 # kecepatan jalan sekarang, untuk suara langkah
 func laju() -> float:
 	return 0.0 if duduk else _gerak
-
-# tekstur karakter disimpan terpisah dari model (lihat tools/ringankan_karakter.py)
-func _tekstur(mesh: Mesh) -> void:
-	for i in mesh.get_surface_count():
-		var mat = mesh.surface_get_material(i)
-		if not (mat is SpatialMaterial):
-			continue
-		var bagian: String = mat.resource_name.trim_prefix("M_")
-		var alamat := "res://assets/karakter/" + bagian
-		mat.albedo_texture = load(alamat + "_Color.jpg")
-		mat.normal_enabled = true
-		mat.normal_texture = load(alamat + "_Normal.jpg")
 
 # ---------------------------------------------------------------- rangka acuan
 func mobil() -> int:
@@ -350,11 +310,7 @@ func update_kamera(dt: float) -> void:
 		cam.global_transform = Transform(t.basis * b, t.xform(pos + Vector3(0, MATA + goyang, 0)))
 	cam.cull_mask = 0xFFFFF if tp else (0xFFFFF & ~aset.LAPIS_PEMAIN)
 	_update_model(t, tampak, dt)
-	label_nama.visible = _nama_ya and tp and model.visible
-	if label_nama.visible:
-		# menghadap layar; billboard bawaan tampil terbalik di viewport yang di-v_flip
-		label_nama.global_transform = Transform(cam.global_transform.basis,
-			model.global_transform.origin + Vector3(0, 1.55 if duduk else 1.9, 0))
+	karakter.label(_nama_ya and tp, cam, 1.55 if duduk else 1.9)
 
 func _kamera_kena(q: Vector3) -> bool:
 	if dalam:
@@ -372,35 +328,14 @@ func _kamera_kena(q: Vector3) -> bool:
 			return true
 	return false
 
-# tekuk kaki & lengan untuk duduk di kursi (model tidak membawa animasi duduk)
-const POSE_DUDUK := {"LeftUpperLeg": -86.0, "RightUpperLeg": -86.0, "LeftLowerLeg": 84.0, "RightLowerLeg": 84.0,
-	"LeftUpperArm": -38.0, "RightUpperArm": -38.0, "LeftLowerArm": -48.0, "RightLowerArm": -48.0}
-
-func _pose_duduk(ya: bool) -> void:
-	if _duduk_pose == ya:
-		return
-	_duduk_pose = ya
-	var rangka_tulang: Skeleton = model.get_node("Armature/Skeleton")
-	if anim:
-		anim.stop(true)
-	for i in rangka_tulang.get_bone_count():
-		rangka_tulang.set_bone_pose(i, Transform())
-		var nama: String = rangka_tulang.get_bone_name(i)
-		var sudut: float = POSE_DUDUK.get(nama, 0.0) if ya else 0.0
-		rangka_tulang.set_bone_custom_pose(i, Transform(Basis(Vector3.RIGHT, deg2rad(sudut)), Vector3.ZERO))
-	var tas: Spatial = rangka_tulang.get_node("Backpack")      # menembus sandaran kursi
-	tas.visible = not ya
-	if not ya and anim:
-		anim.play("idle")
-
 func _update_model(t: Transform, tampak: bool, dt: float) -> void:
-	_pose_duduk(duduk)
+	karakter.pose_duduk(duduk)
+	var model: Spatial = karakter.model
 	if duduk:
 		model.visible = tp
 		var k: Array = train.info[0].kursi
 		var alas := Vector3(k[0], k[1] + 0.02, k[2] + 0.04)
-		model.global_transform = train.vehicles[0].node.global_transform \
-			* Transform(Basis(Vector3.UP, PI).scaled(Vector3(0.92, 0.92, 0.92)), alas)
+		karakter.letak(train.vehicles[0].node.global_transform, alas, PI)
 		_hadap = PI
 		return
 	model.visible = tampak
@@ -409,16 +344,8 @@ func _update_model(t: Transform, tampak: bool, dt: float) -> void:
 	var p := pos
 	if not tp:
 		p -= maju() * 0.12                     # badan sedikit di belakang kamera
-	model.global_transform = t * Transform(Basis(Vector3.UP, _hadap).scaled(Vector3(0.92, 0.92, 0.92)), p)
-	if anim:
-		var nama := "idle"
-		if _gerak > 3.0:
-			nama = "run"
-		elif _gerak > 0.1:
-			nama = "walk"
-		if anim.current_animation != nama:
-			anim.play(nama)
-		anim.playback_speed = clamp(_gerak / 1.7, 0.6, 1.4) if nama == "walk" else 1.0
+	karakter.letak(t, p, _hadap)
+	karakter.gerak(_gerak)
 
 # ---------------------------------------------------------------- cermin
 func _cermin() -> void:

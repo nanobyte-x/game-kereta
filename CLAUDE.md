@@ -3,8 +3,11 @@
 Game Android (Godot **3.5.2**, GLES2, GDScript). Survival di dunia beku; kereta 3 gerbong jadi rumah berjalan.
 Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 
-## Status (28 Des 2026)
-- Versi **0.6.1** di `main` (artifact `last-train-apk`). Pengguna sudah menguji 0.6: lancar, belum ada bug.
+## Status (29 Des 2026)
+- Versi **0.7** di `main` (artifact `last-train-apk`), belum diuji pengguna di HP.
+- 0.7 (tahap 3): layar loading (dibuat di Godot, bukan HTML) dan Lobby. Toko/Kelas/Misi/Pencapaian/Inventaris
+  baru tempat + panel "Segera hadir"; isinya tahap 4-5. Air terjun/taman tahap 6.
+- Pengguna sudah menguji 0.6: lancar, belum ada bug.
 - 0.6.1: jalan biasa dipelankan 2,2 -> 1,5 m/s (terasa seperti lari), lari baru aktif bila joystick ditarik 1,6x.
 - 0.6 (tahap 2): HUD baru sesuai contoh desain, menu Pengaturan 6 tab, audio dari rekaman pengguna, bahasa
   Indonesia/Inggris, meteran kabin kV/BAR/A. Belum ada sistem penumpang (HUD menampilkan 1/5 apa adanya).
@@ -48,7 +51,10 @@ Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 - Audio: `tools/audio/olah.py <folder Audio dari Games.zip>`. Titik loop klakson ditulis di `Sfx.gd`.
 
 ## Susunan
-- `src/` kode game; `test/test_sim.gd`, `test/test_game.gd` tes; `.github/workflows/android.yml` build APK.
+- Adegan utama `App.tscn` (`App.gd`): loading, Lobby (`Lobi.gd`, `LobiHud.gd`), permainan (`Main.tscn`).
+  Lobby dibuat `tools/model/lobi.py` (3 atlas + `lobi.json` berisi kotak tabrakan dan bangku). Latar loading
+  `assets/ui/muat.jpg` = render malam dari game sendiri lalu diolah dengan PIL.
+- `src/` kode game; `test/test_sim.gd`, `test/test_game.gd`, `test/test_lobi.gd` tes; `.github/workflows/android.yml` build APK.
 - `tools/model/*.py` pembuat model (Blender `bpy`, bake Cycles ke atlas). `CEPAT=1` untuk bake kasar.
   Urutan: `tekstur.py`, lalu `gerbong_dalam.py [tinggal genset kabin]`, `stasiun.py`, `luar.py`, `perabot.py`,
   lalu `tools/atur_impor.py`.
@@ -64,6 +70,10 @@ Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 - Tes pakai `godot3-server`. Lewat xvfb, delta terlalu besar dan tes gagal palsu.
 - `godot3-server` tidak bisa export (malah menjalankan game). Export pakai `xvfb-run godot --export-pack`.
 - `:=` sering gagal parse di 3.5; pakai `=`.
+- Screenshot lewat xvfb bisa crash "Illegal instruction" (llvmpipe) di sebagian mesin; pakai
+  `GALLIUM_OVERRIDE_CPU_CAPS=sse4.1`. Proses bisa tidak menutup sendiri: `OS.kill(OS.get_process_id())`.
+- `load_interactive`: lepaskan loader (`l = null`) sebelum `load()` berkas yang sama, atau dikira melingkar.
+- Kamera Lobby hanya berhenti di kotak `padat()` yang cukup tinggi; benda tinggi (patung) perlu kotak sendiri.
 - Cermin: jangan `render_target_v_flip` bersama frustum offset (mesh terpotong); balik lewat UV.
 - Artifact GitHub tidak bisa diunduh dari sesi cloud. Cek paket dengan `--export-pack` lalu `--main-pack`.
 - Dua objek bake di tempat yang sama (misalnya dua papan nama) saling menutupi dan tampil hitam.

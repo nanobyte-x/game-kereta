@@ -201,6 +201,15 @@ func _make(kind: String, secs: float) -> AudioStreamSample:
 	smp.data = data
 	return smp
 
+# hentikan semua bunyi (saat pindah adegan)
+func diam() -> void:
+	for n in players:
+		players[n].stop()
+	for n in _kaki:
+		_kaki[n] = 0.0
+	_musik = 0.0
+	_klakson_lepas = 0.0
+
 func play(n: String, db := -6.0) -> void:
 	players[n].volume_db = db
 	players[n].play()

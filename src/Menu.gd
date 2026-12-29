@@ -6,7 +6,7 @@ signal aksi(id)
 signal tutup()
 
 const Bahasa := preload("res://src/Bahasa.gd")
-const VERSI := "0.6.1"
+const VERSI := "0.7"
 const W := 1040.0
 const H := 640.0
 const TAB := [["tampilan", "Tampilan", "monitor"], ["kontrol", "Kontrol", "gamepad"], ["grafis", "Grafis", "grafik"],
@@ -14,6 +14,7 @@ const TAB := [["tampilan", "Tampilan", "monitor"], ["kontrol", "Kontrol", "gamep
 
 var hud
 var atur
+var di_lobi := false
 var gaya
 var info := {"res": 0, "fps": 0}
 var tab := "tampilan"
@@ -118,11 +119,12 @@ func _rect_bahasa(i: int) -> Rect2:
 func _tombol_tentang() -> Array:
 	var r := isi()
 	var t := []
-	var daftar := [["bantuan", "Cara main", "tanya"], ["waktu", "Lewati waktu", "jam"],
-		["ulang", "Yakin? Tekan lagi" if yakin else "Mulai dari awal", "otomatis"], ["keluar", "Keluar game", "silang"]]
+	var daftar := [["ulang", "Yakin? Tekan lagi" if yakin else "Mulai dari awal", "otomatis"], ["keluar", "Keluar game", "silang"]]
+	if not di_lobi:
+		daftar = [["bantuan", "Cara main", "tanya"], ["waktu", "Lewati waktu", "jam"], ["lobi", "Kembali ke Lobby", "kiri"]] + daftar
 	for i in daftar.size():
 		t.append({"id": daftar[i][0], "label": daftar[i][1], "ikon": daftar[i][2],
-			"rect": Rect2(r.position.x + 70 + (i % 2) * 320, r.position.y + 312 + (i / 2) * 76, 300, 62)})
+			"rect": Rect2(r.position.x + 70 + (i % 2) * 320, r.position.y + 306 + (i / 2) * 72, 300, 62)})
 	return t
 
 # ---------------------------------------------------------------- sentuhan
