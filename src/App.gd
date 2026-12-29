@@ -131,9 +131,10 @@ func _buka(jenis: String) -> void:
 	sibuk = false
 
 func _notification(what: int) -> void:
-	if sibuk:
+	# saat ditutup, adegan bisa sudah dibebaskan lebih dulu daripada App
+	if sibuk or what == NOTIFICATION_PREDELETE:
 		return
-	if adegan is Lobi:
+	if is_instance_valid(adegan) and adegan is Lobi:
 		if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST:
 			adegan.kembali()
 		elif what == MainLoop.NOTIFICATION_WM_QUIT_REQUEST:
