@@ -10,6 +10,7 @@ var gagal := 0
 func _init() -> void:
 	Directory.new().remove("user://simpan.json")
 	Directory.new().remove("user://atur.cfg")
+	Directory.new().remove("user://profil.json")
 	Engine.time_scale = 8.0
 	main = load("res://Main.tscn").instance()
 	get_root().add_child(main)
@@ -27,6 +28,7 @@ func selesai() -> void:
 	print("GAGAL: %d" % gagal)
 	Directory.new().remove("user://simpan.json")
 	Directory.new().remove("user://atur.cfg")
+	Directory.new().remove("user://profil.json")
 	quit(1 if gagal else 0)
 
 func cari(kind: String, ruang := "kereta"):

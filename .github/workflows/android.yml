@@ -83,6 +83,13 @@ jobs:
           grep -q "^GAGAL: 0" "$RUNNER_TEMP/tes.log"
           ! grep -q "SCRIPT ERROR" "$RUNNER_TEMP/tes.log"
 
+      - name: Tes koin, Toko, inventaris, stasiun
+        run: |
+          set -o pipefail
+          timeout 600 godot --path . -s test/test_dagang.gd 2>&1 | tee "$RUNNER_TEMP/tes_dagang.log" | grep -E "^(OK|GAGAL)|SCRIPT ERROR"
+          grep -q "^GAGAL: 0" "$RUNNER_TEMP/tes_dagang.log"
+          ! grep -q "SCRIPT ERROR" "$RUNNER_TEMP/tes_dagang.log"
+
       - name: Tes alur loading dan Lobby
         run: |
           set -o pipefail

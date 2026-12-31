@@ -7,6 +7,8 @@ signal ke_lobi()
 const Atur := preload("res://src/Atur.gd")
 const Bahasa := preload("res://src/Bahasa.gd")
 const Kecerahan := preload("res://src/Kecerahan.gd")
+const Profil := preload("res://src/Profil.gd")
+const Stasiun := preload("res://src/Stasiun.gd")
 const LANGKAH := ["_muat_dasar", "_muat_dunia", "_muat_kereta", "_muat_barang", "_muat_pemain", "_muat_hud"]
 
 const F := 1.25
@@ -54,6 +56,10 @@ var auto_on := false
 var auto_siap := false
 var auto_tujuan := 0
 var night := 0.0
+var profil                          # koin & inventaris (Profil.gd)
+var ke := 0                         # checkpoint terakhir (indeks nama stasiun)
+var upah := 0.0                     # koin checkpoint terakhir
+var _sudah_jalan := false           # sudah bergerak sejak checkpoint terakhir
 
 var _grab := {}
 var _hud_t := 0.0
@@ -109,8 +115,12 @@ func _muat_barang() -> void:
 	layar3d.vp.add_child(dunia_node)
 	barang.dunia_node = dunia_node
 
+	randomize()
+	profil = Profil.new()
+	profil.muat()
 	sim.distance = track.stations[0].s
 	_tersimpan = _muat()
+	_pasang_nama()
 	train.update_train(sim.distance, 0.0, 0.0)
 	_isi_barang(_tersimpan)
 
@@ -133,7 +143,9 @@ func _muat_hud() -> void:
 	hud = load("res://src/Hud.gd").new()
 	hud.sim = sim
 	hud.atur = atur
+	hud.profil = profil
 	layer.add_child(hud)
+	hud.dagang.benda_info = aset.benda_info
 	hud.help = _tersimpan.empty()
 	menu = load("res://src/Menu.gd").new()
 	menu.hud = hud
@@ -333,12 +345,14 @@ func _muat() -> Dictionary:
 	sim.distance = float(d.get("jarak", sim.distance))
 	fase = int(d.get("fase", 0)) % 4
 	fase_t = float(d.get("fase_t", 0.0))
+	ke = int(max(0, d.get("ke", 0)))
+	upah = float(d.get("upah", 0.0))
 	return d
 
 func simpan() -> void:
 	var items := []
 	var semua: Array = barang.daftar.duplicate()
-	if pegang.pegang != null:                  # yang sedang dipegang disimpan di tempat asalnya
+	if pegang.pegang != null and not pegang.dari_tas:  # yang dipegang disimpan di tempat asalnya
 		var it: Dictionary = pegang.pegang.duplicate()
 		for k in pegang.asal:
 			it[k] = pegang.asal[k]
@@ -349,7 +363,7 @@ func simpan() -> void:
 	var f := File.new()
 	if f.open(SIMPAN, File.WRITE) == OK:
 		f.store_string(to_json({"v": 3, "jarak": sim.distance, "fase": fase, "fase_t": fase_t,
-			"items": items}))
+			"ke": ke, "upah": upah, "items": items}))
 		f.close()
 
 func _isi_barang(tersimpan: Dictionary) -> void:
@@ -363,6 +377,29 @@ func _isi_barang(tersimpan: Dictionary) -> void:
 	for i in world.stasiun.size():
 		for b in world.stasiun[i].data.barang:
 			barang.buat(b[0], "s%d" % i, Vector3(b[1], b[2], b[3]), deg2rad(b[4]))
+
+# ---------------------------------------------------------------- checkpoint & koin
+# stasiun ke-n ada di bangunan n % 2; bangunan satunya sudah memakai nama berikutnya
+func _pasang_nama() -> void:
+	for i in world.stasiun.size():
+		world.ganti_nama(i, Stasiun.nama(ke if i == ke % 2 else ke + 1))
+
+# kereta berhenti di stasiun berikutnya? hasil: koin yang didapat (0 bila belum)
+func _cek_tiba() -> int:
+	if not _sudah_jalan or abs(sim.speed) > 0.05:
+		return 0
+	var i := (ke + 1) % 2
+	if abs(track.delta(sim.distance, track.stations[i].s)) > 35.0:
+		return 0
+	_sudah_jalan = false
+	ke += 1
+	upah = Stasiun.hadiah(upah)
+	var dapat := int(round(upah))
+	profil.koin += dapat
+	profil.simpan()
+	_pasang_nama()                   # bangunan yang baru ditinggalkan (jauh) dapat nama berikutnya
+	simpan()
+	return dapat
 
 # ---------------------------------------------------------------- Otomatis & Stop
 func _stasiun_berikut() -> int:
@@ -439,7 +476,12 @@ func _auto(dt: float) -> void:
 		sim.parking = true
 		sim.doors_open = true
 		_on_event("door")
-		hud.show_message(tr("Tiba di stasiun %s. Tekan OTOMATIS untuk lanjut") % tujuan.name)
+		var nama: String = tujuan.name
+		var dapat := _cek_tiba()
+		if dapat > 0:
+			hud.show_message(tr("Tiba di %s (+%d koin). Tekan OTOMATIS untuk lanjut") % [nama, dapat])
+		else:
+			hud.show_message(tr("Tiba di stasiun %s. Tekan OTOMATIS untuk lanjut") % nama)
 		return
 	var v := sqrt(1.1 * max(d, 0.0)) + 0.1
 	for jarak in [0.0, 40.0, 80.0, 130.0, 190.0]:      # turunkan kecepatan sebelum zona pelan
@@ -476,12 +518,15 @@ func _on_pressed(id: String) -> void:
 		"duduk": _duduk(true)
 		"berdiri": _duduk(false)
 		"tidur": _tidur()
-		"taruh": pegang.taruh()
+		"taruh": _taruh()
 		"kiri": pegang.putar(-1)
 		"kanan": pegang.putar(1)
 		"atas": pegang.guling()
 		"batal": pegang.batal()
-		"makan", "minum": pegang.konsumsi()
+		"makan", "minum": _konsumsi()
+		"tas": _buka_tas()
+		"simpan": _ke_tas()
+		"tutup_info": _tutup_tas()
 		"battery": sim.toggle_battery()
 		"engine": sim.toggle_engine()
 		"doors": sim.toggle_doors()
@@ -498,6 +543,10 @@ func _on_pressed(id: String) -> void:
 			sim.sand = true
 			sim.activity()
 		"vigil": sim.acknowledge()
+		_:
+			if id.begins_with("tas_"):
+				_tutup_tas()
+				pegang.ambil_dari_tas(id.substr(4))
 
 func _on_released(id: String) -> void:
 	if id == "horn":
@@ -546,6 +595,50 @@ func _on_world_drag(i: int, rel: Vector2) -> void:
 
 func _on_world_release(i: int) -> void:
 	_grab.erase(i)
+
+# ---------------------------------------------------------------- inventaris
+func _buka_tas() -> void:
+	hud.lepas_semua()
+	_grab.clear()
+	hud.msg_t = 0.0
+	hud.tas_buka = true
+	hud.update()
+
+func _tutup_tas() -> void:
+	hud.tas_buka = false
+	hud.update()
+
+# barang di tangan disimpan ke tas
+func _ke_tas() -> void:
+	if not pegang.bisa_disimpan():
+		return
+	if pegang.dari_tas:                      # belum dipindah dari tas
+		pegang.lepas_ke_tas()
+		return
+	if not profil.taruh(pegang.pegang.kind):
+		hud.show_message(tr("Inventaris penuh"), true)
+		return
+	hud.show_message(tr("%s masuk tas") % tr(pegang.nama()))
+	pegang.lepas_ke_tas()
+	sfx.play("pick", -6)
+	profil.simpan()
+	simpan()
+
+func _taruh() -> void:
+	var dari: bool = pegang.dari_tas
+	var kind: String = "" if pegang.pegang == null else pegang.pegang.kind
+	if pegang.taruh() and dari:
+		profil.keluarkan(kind)
+		profil.simpan()
+		simpan()
+
+func _konsumsi() -> void:
+	var dari: bool = pegang.dari_tas
+	var kind: String = "" if pegang.pegang == null else pegang.pegang.kind
+	pegang.konsumsi()
+	if dari and kind != "" and pegang.pegang == null:
+		profil.keluarkan(kind)
+		profil.simpan()
 
 # ---------------------------------------------------------------- aksi
 func _kamera() -> void:
@@ -617,11 +710,18 @@ func _unhandled_key_input(e: InputEventKey) -> void:
 		return
 	match e.scancode:
 		KEY_ESCAPE:
-			if hud.menu:
+			if hud.tas_buka:
+				_tutup_tas()
+			elif hud.menu:
 				_tutup_menu()
 			else:
 				_buka_menu()
-		KEY_Q: pegang.taruh()
+		KEY_Q: _taruh()
+		KEY_B:
+			if hud.tas_buka:
+				_tutup_tas()
+			elif pegang.pegang == null and not pemain.duduk:
+				_buka_tas()
 		KEY_R: pegang.putar(1)
 		KEY_L: pegang.putar(-1)
 		KEY_U: pegang.guling()
@@ -633,8 +733,7 @@ func _unhandled_key_input(e: InputEventKey) -> void:
 			if pemain.duduk or (pemain.dalam and pemain.mobil() == 0):
 				tombol_stop()
 		KEY_G:
-			if pegang.pegang != null:
-				pegang.konsumsi()
+			_konsumsi()
 		KEY_F:
 			if pemain.duduk:
 				_duduk(false)
@@ -655,7 +754,7 @@ func _joy_keyboard() -> Vector2:
 
 # ---------------------------------------------------------------- loop
 func _jeda() -> bool:
-	return hud.help or hud.menu
+	return hud.help or hud.menu or hud.tas_buka
 
 func _physics_process(dt: float) -> void:
 	if _jeda():
@@ -668,6 +767,12 @@ func _physics_process(dt: float) -> void:
 	if pemain.dalam:
 		_auto(dt)
 	sim.step(dt)
+	if abs(sim.speed) > 1.0:
+		_sudah_jalan = true
+	if not auto_on:                      # berhenti dengan kemudi manual
+		var dapat := _cek_tiba()
+		if dapat > 0:
+			hud.show_message(tr("Tiba di %s (+%d koin)") % [Stasiun.nama(ke), dapat])
 	if _stopping_lalu and not sim.stopping:
 		sfx.play("air", -6)
 	_stopping_lalu = sim.stopping
@@ -769,6 +874,7 @@ func _isi_hud(di_kabin: bool, over: bool) -> void:
 	s.bisa_duduk = _bisa_duduk()
 	s.bisa_tidur = _bisa_tidur()
 	s.pegang = pegang.jenis()
+	s.simpan = pegang.bisa_disimpan()
 	s.nama = pegang.nama()
 	s.tahan = pegang.tahan / pegang.LAMA_ANGKAT
 	s.sah = pegang.sah
@@ -780,6 +886,7 @@ func _isi_hud(di_kabin: bool, over: bool) -> void:
 	s.res = int(min(layar3d.vp.size.x, layar3d.vp.size.y))   # ketajaman 3D saat ini
 	s.over = over
 	s.gerbong = train.vehicles.size()
+	s.koin = profil.koin
 	menu.info = {"res": s.res, "fps": s.fps}
 	s.hint = _petunjuk(di_kabin)
 	hud.update()
@@ -829,6 +936,8 @@ func _notification(what: int) -> void:
 	if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST:
 		if hud.help:
 			hud.help = false
+		elif hud.tas_buka:
+			_tutup_tas()
 		elif hud.menu:
 			_tutup_menu()
 		else:

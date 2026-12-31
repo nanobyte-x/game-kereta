@@ -14,6 +14,7 @@ var gagal := 0
 func _init() -> void:
 	Directory.new().remove("user://simpan.json")
 	Directory.new().remove("user://atur.cfg")
+	Directory.new().remove("user://profil.json")
 	Engine.time_scale = 8.0
 	app = load("res://App.tscn").instance()
 	get_root().add_child(app)
@@ -31,6 +32,7 @@ func selesai() -> void:
 	print("GAGAL: %d" % gagal)
 	Directory.new().remove("user://simpan.json")
 	Directory.new().remove("user://atur.cfg")
+	Directory.new().remove("user://profil.json")
 	quit(1 if gagal else 0)
 
 func siap_lobi() -> bool:

@@ -3,8 +3,13 @@
 Game Android (Godot **3.5.2**, GLES2, GDScript). Survival di dunia beku; kereta 3 gerbong jadi rumah berjalan.
 Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 
-## Status (29 Des 2026)
-- Versi **0.7** di `main` (artifact `last-train-apk`), belum diuji pengguna di HP.
+## Status (31 Des 2026)
+- Versi **0.8** di `main` (artifact `last-train-apk`), belum diuji pengguna di HP.
+- 0.8 (tahap 4): koin, Toko (Beli & Upgrade), Inventaris + tombol TAS di permainan, 50 nama stasiun,
+  8 model barang baru. Keputusan yang diambil ada di akhir `ROADMAP.md`. Belum berefek: senjata, Senter,
+  Baterai, Kompas, Perban, P3K, obat (belum ada sistem status/senjata). Bentuk model roti masih seperti
+  balok, perlu dirapikan (`perabot.py`, bake ulang ~25 menit).
+- Tahap berikutnya (5): Misi, Pencapaian, Kelas.
 - 0.7 (tahap 3): layar loading (dibuat di Godot, bukan HTML) dan Lobby. Toko/Kelas/Misi/Pencapaian/Inventaris
   baru tempat + panel "Segera hadir"; isinya tahap 4-5. Air terjun/taman tahap 6.
 - Pengguna sudah menguji 0.6: lancar, belum ada bug.
@@ -19,7 +24,7 @@ Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
   dua papan saling menimpa).
 - Target dari pengguna: **minimal 25-30+ FPS di Ringan, Sedang, dan Tinggi** di HP Android. 0.3 hanya 9-12 FPS;
   0.4 terukur 22-40 FPS di 400-467p (laporan dari HP pengguna).
-- Ada di game: 3 gerbong (kabin, genset, tempat tinggal), 2 stasiun + minimarket, karakter orang pertama/ketiga,
+- Ada di game: koin/Toko/Inventaris, 3 gerbong (kabin, genset, tempat tinggal), 2 stasiun + minimarket, karakter orang pertama/ketiga,
   cermin, angkat/putar/taruh barang, Otomatis, Stop 10 detik, Makan/Minum, durasi waktu, ikon.
 - Belum ada: lihat `ROADMAP.md`; juga status lapar/haus/suhu, crafting, rarity loot, badai besar, musuh, tingkat
   kesulitan, pantulan di kaca jendela dan air.
@@ -51,10 +56,15 @@ Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 - Audio: `tools/audio/olah.py <folder Audio dari Games.zip>`. Titik loop klakson ditulis di `Sfx.gd`.
 
 ## Susunan
+- Koin, isi tas, dan level upgrade di `user://profil.json` (`Profil.gd`), terpisah dari `simpan.json` sehingga
+  tidak ikut terhapus saat perjalanan diulang. Isi & harga Toko di `Dagang.gd`, panelnya `PanelDagang.gd`
+  (dipakai Lobby dan permainan). Barang yang dikeluarkan dari tas baru berkurang saat ditaruh/dipakai.
+- Hanya ada 2 bangunan stasiun; `Main._pasang_nama()` mengganti namanya (`Stasiun.gd`) tiap checkpoint.
+- Ikon barang: `tools/ui/buat_ikon_barang.py` (sesudah `perabot.py`; urutan = `Dagang.IKON`).
 - Adegan utama `App.tscn` (`App.gd`): loading, Lobby (`Lobi.gd`, `LobiHud.gd`), permainan (`Main.tscn`).
   Lobby dibuat `tools/model/lobi.py` (3 atlas + `lobi.json` berisi kotak tabrakan dan bangku). Latar loading
   `assets/ui/muat.jpg` = render malam dari game sendiri lalu diolah dengan PIL.
-- `src/` kode game; `test/test_sim.gd`, `test/test_game.gd`, `test/test_lobi.gd` tes; `.github/workflows/android.yml` build APK.
+- `src/` kode game; `test/test_sim.gd`, `test/test_game.gd`, `test/test_lobi.gd`, `test/test_dagang.gd` tes; `.github/workflows/android.yml` build APK.
 - `tools/model/*.py` pembuat model (Blender `bpy`, bake Cycles ke atlas). `CEPAT=1` untuk bake kasar.
   Urutan: `tekstur.py`, lalu `gerbong_dalam.py [tinggal genset kabin]`, `stasiun.py`, `luar.py`, `perabot.py`,
   lalu `tools/atur_impor.py`.
@@ -75,6 +85,7 @@ Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 - `load_interactive`: lepaskan loader (`l = null`) sebelum `load()` berkas yang sama, atau dikira melingkar.
 - Kamera Lobby hanya berhenti di kotak `padat()` yang cukup tinggi; benda tinggi (patung) perlu kotak sendiri.
 - Cermin: jangan `render_target_v_flip` bersama frustum offset (mesh terpotong); balik lewat UV.
+- Proses latar (bake) mati bila sesi cloud berhenti; bake `perabot.py` ~25 menit di 2 core, tunggu sampai selesai.
 - Artifact GitHub tidak bisa diunduh dari sesi cloud. Cek paket dengan `--export-pack` lalu `--main-pack`.
 - Dua objek bake di tempat yang sama (misalnya dua papan nama) saling menutupi dan tampil hitam.
 - `lib.make_textures()` dilewati bila `tools/model/tex/decal.png` ada. `assets/tex/cat_*.jpg` = hasilnya

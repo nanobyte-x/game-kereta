@@ -218,7 +218,65 @@ def soda(m):
     m.cyl((0, 0, 0), (0, 0, 0.12), 0.033, "merah", n=14)
     m.cyl((0, 0, 0.12), (0, 0, 0.128), 0.029, "baja", n=14)
 
-# id: (fungsi, nama tampil, jenis)  jenis: perabot | benda | makanan | minuman | alas
+# ---------------- barang dari Toko
+def perban(m):                                       # gulungan perban putih
+    m.cyl((0, -0.035, 0.045), (0, 0.035, 0.045), 0.045, "kertas", n=18)
+    m.cyl((0, -0.037, 0.045), (0, 0.037, 0.045), 0.014, "kain_krem", n=10)
+    kotak(m, -0.0465, 0.0465, -0.008, 0.008, 0.02, 0.07, "biru", bevel=0.004)
+    kotak(m, 0.0, 0.09, -0.035, 0.035, 0.0, 0.006, "kertas")
+
+def senter(m):                                       # rebah, kepala ke arah +y
+    m.cyl((0, -0.1, 0.032), (0, 0.045, 0.032), 0.026, "gelap", n=14)
+    m.cyl((0, 0.045, 0.032), (0, 0.075, 0.032), 0.026, "gelap", n=14, r1=0.032)
+    m.cyl((0, 0.075, 0.032), (0, 0.102, 0.032), 0.032, "baja", n=14)
+    m.cyl((0, 0.102, 0.032), (0, 0.105, 0.032), 0.027, "e_dingin", n=14)
+    m.cyl((0, -0.115, 0.032), (0, -0.1, 0.032), 0.022, "karet", n=12)
+    kotak(m, -0.008, 0.008, -0.01, 0.025, 0.052, 0.063, "merah", bevel=0.003)
+
+def kotak_p3k(m):
+    kotak(m, -0.14, 0.14, -0.09, 0.09, 0, 0.13, "putih", bevel=0.018)
+    kotak(m, -0.142, 0.142, -0.092, 0.092, 0.086, 0.094, "baja")
+    for y in (-0.0935, 0.0935):                      # palang merah di depan dan belakang
+        kotak(m, -0.014, 0.014, y - 0.002, y + 0.002, 0.018, 0.078, "merah")
+        kotak(m, -0.042, 0.042, y - 0.002, y + 0.002, 0.034, 0.062, "merah")
+    kotak(m, -0.018, 0.018, -0.052, 0.052, 0.129, 0.1325, "merah")
+    kotak(m, -0.052, 0.052, -0.018, 0.018, 0.129, 0.133, "merah")
+    for x in (-0.045, 0.045):
+        kotak(m, x - 0.006, x + 0.006, -0.007, 0.007, 0.13, 0.158, "gelap")
+    kotak(m, -0.051, 0.051, -0.007, 0.007, 0.15, 0.162, "gelap", bevel=0.004)
+
+def roti(m):                                         # roti tawar satu bongkah
+    kotak(m, -0.055, 0.055, -0.11, 0.11, 0, 0.075, "kain_coklat", bevel=0.028)
+    kotak(m, -0.058, 0.058, -0.105, 0.105, 0.04, 0.095, "kain_krem", bevel=0.04)
+    for y in (-0.06, 0.0, 0.06):
+        kotak(m, -0.035, 0.035, y - 0.006, y + 0.006, 0.09, 0.0975, "kertas", bevel=0.002)
+
+def biskuit(m):                                      # kotak biskuit
+    kotak(m, -0.04, 0.04, -0.09, 0.09, 0, 0.055, "biru", bevel=0.006)
+    kotak(m, -0.041, 0.041, -0.06, 0.06, 0.003, 0.0565, "kuning")
+    for y in (-0.028, 0.028):
+        m.cyl((0, y, 0.056), (0, y, 0.059), 0.022, "kain_coklat", n=14)
+
+def obat(m):                                         # botol pil penawar rasa sakit
+    m.cyl((0, 0, 0), (0, 0, 0.082), 0.032, "putih", n=16)
+    m.lathe((0, 0, 0), (0, 0, 1), [(0.02, 0.0328), (0.062, 0.0328)], 16, "hijau_peti")
+    m.cyl((0, 0, 0.082), (0, 0, 0.104), 0.024, "merah", n=14)
+
+def baterai(m):                                      # sepasang baterai tegak
+    for x in (-0.018, 0.018):
+        m.cyl((x, 0, 0), (x, 0, 0.038), 0.0165, "kuning", n=12)
+        m.cyl((x, 0, 0.038), (x, 0, 0.078), 0.0165, "gelap", n=12)
+        m.cyl((x, 0, 0.078), (x, 0, 0.086), 0.006, "baja", n=8)
+
+def kompas(m):
+    m.cyl((0, 0, 0), (0, 0, 0.022), 0.052, "kuning", n=22)
+    m.cyl((0, 0, 0.022), (0, 0, 0.0235), 0.043, "kertas", n=22)
+    m.poly([(-0.009, 0, 0.0245), (0.009, 0, 0.0245), (0, 0.037, 0.0245)], "merah", out=V(0, 0, 1))
+    m.poly([(0.009, 0, 0.0245), (-0.009, 0, 0.0245), (0, -0.037, 0.0245)], "gelap", out=V(0, 0, 1))
+    m.cyl((0, 0, 0.0235), (0, 0, 0.028), 0.006, "baja", n=8)
+    m.cyl((0, 0.05, 0.011), (0, 0.063, 0.011), 0.009, "kuning", n=8)
+
+# id: (fungsi, nama tampil, jenis)  jenis: perabot | benda | makanan | minuman | alat | alas
 DAFTAR = {
     "ranjang": (ranjang, "Ranjang", "perabot"),
     "sofa": (sofa, "Sofa", "perabot"),
@@ -239,14 +297,22 @@ DAFTAR = {
     "karpet": (karpet, "Karpet", "alas"),
     "cangkir": (cangkir, "Cangkir", "benda"),
     "buku": (buku, "Buku", "benda"),
-    "botol_air": (botol_air, "Air botol", "minuman"),
+    "botol_air": (botol_air, "Air mineral", "minuman"),
     "soda": (soda, "Soda kaleng", "minuman"),
-    "sarden": (sarden, "Sarden kaleng", "makanan"),
+    "sarden": (sarden, "Sarden kalengan", "makanan"),
     "cokelat": (cokelat, "Cokelat", "makanan"),
     "apel": (apel, "Apel", "makanan"),
     "keripik": (keripik, "Keripik", "makanan"),
     "kacang": (kacang, "Kacang", "makanan"),
     "mi_cup": (mi_cup, "Mi cup", "makanan"),
+    "perban": (perban, "Perban", "alat"),
+    "senter": (senter, "Senter", "alat"),
+    "kotak_p3k": (kotak_p3k, "Kotak P3K", "alat"),
+    "roti": (roti, "Roti", "makanan"),
+    "biskuit": (biskuit, "Biskuit", "makanan"),
+    "obat": (obat, "Penawar rasa sakit", "alat"),
+    "baterai": (baterai, "Baterai", "alat"),
+    "kompas": (kompas, "Kompas", "alat"),
 }
 
 def bangun():

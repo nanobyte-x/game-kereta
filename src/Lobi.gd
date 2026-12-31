@@ -12,6 +12,8 @@ const Gaya := preload("res://src/Gaya.gd")
 const Bahasa := preload("res://src/Bahasa.gd")
 const LobiHud := preload("res://src/LobiHud.gd")
 const Menu := preload("res://src/Menu.gd")
+const Profil := preload("res://src/Profil.gd")
+const Dagang := preload("res://src/Dagang.gd")
 
 const R := 0.28                      # jari-jari badan
 const NAIK := 0.42                   # anak tangga setinggi ini bisa langsung dilangkahi
@@ -39,6 +41,7 @@ var cam: Camera
 var karakter
 var langit
 var hud
+var profil                           # koin & inventaris (Profil.gd)
 var menu
 var kotak := []                      # [x0, x1, z0, z1, puncak]
 var kursi := []                      # [x, tinggi dudukan, z, yaw]
@@ -67,6 +70,8 @@ var _nyala := 0.0
 
 func _ready() -> void:
 	aset = Aset.new()
+	profil = Profil.new()
+	profil.muat()
 	var d: Dictionary = aset.json("lobi")
 	kotak = d.kotak
 	kursi = d.duduk
@@ -84,7 +89,9 @@ func _ready() -> void:
 	hud = LobiHud.new()
 	hud.lobi = self
 	hud.atur = atur
+	hud.profil = profil
 	layer.add_child(hud)
+	hud.dagang.benda_info = aset.benda_info
 	menu = Menu.new()
 	menu.hud = hud
 	menu.atur = atur
@@ -543,8 +550,33 @@ func _on_tekan(id: String) -> void:
 			hud.info = ""
 		_:
 			if id.begins_with("info_"):
-				hud.info = id.substr(5)
 				hud.lepas_semua()
+				hud.buka_panel(id.substr(5))
+			elif id.begins_with("tab_"):
+				hud.tab = id.substr(4)
+				hud.pesan("")
+			elif id.begins_with("beli_"):
+				_beli(id.substr(5))
+			elif id.begins_with("up_"):
+				_upgrade(id.substr(3))
+
+# ---------------------------------------------------------------- Toko
+func _beli(id: String) -> void:
+	match profil.beli(id):
+		"":
+			sfx.play("pick", -6)
+			hud.pesan(tr("%s dibeli (-%d koin)") % [tr(aset.benda_info[id].nama), Dagang.harga_beli(id)])
+		"koin": hud.pesan(tr("Koin tidak cukup"), true)
+		"penuh": hud.pesan(tr("Inventaris penuh"), true)
+
+func _upgrade(id: String) -> void:
+	var nama: String = tr(Dagang.upgrade(id)[1])
+	match profil.upgrade(id):
+		"":
+			sfx.play("place", -6)
+			hud.pesan(tr("%s naik ke Lv %d") % [nama, profil.level(id)])
+		"koin": hud.pesan(tr("Koin tidak cukup"), true)
+		"maks": hud.pesan(tr("%s sudah level maksimum") % nama, true)
 
 func _mulai() -> void:
 	if _dipilih:
@@ -615,7 +647,7 @@ func _unhandled_key_input(e: InputEventKey) -> void:
 			elif kursi_dekat() >= 0:
 				duduki(kursi_dekat())
 			elif gedung_dekat() != "":
-				hud.info = gedung_dekat()
+				hud.buka_panel(gedung_dekat())
 		KEY_ENTER:
 			if hud.dialog:
 				_mulai()

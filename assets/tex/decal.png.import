@@ -2,17 +2,15 @@
 
 importer="texture"
 type="StreamTexture"
-path.s3tc="res://.import/decal.png-80d27d6a21e53e01505d7eceaf24805d.s3tc.stex"
-path.etc="res://.import/decal.png-80d27d6a21e53e01505d7eceaf24805d.etc.stex"
+path="res://.import/decal.png-80d27d6a21e53e01505d7eceaf24805d.stex"
 metadata={
-"imported_formats": [ "s3tc", "etc" ],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://assets/tex/decal.png"
-dest_files=[ "res://.import/decal.png-80d27d6a21e53e01505d7eceaf24805d.s3tc.stex", "res://.import/decal.png-80d27d6a21e53e01505d7eceaf24805d.etc.stex" ]
+dest_files=[ "res://.import/decal.png-80d27d6a21e53e01505d7eceaf24805d.stex" ]
 
 [params]
 

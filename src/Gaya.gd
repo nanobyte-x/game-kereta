@@ -1,6 +1,8 @@
 extends Reference
 # Gaya tampilan bersama untuk HUD dan menu: huruf, panel bersudut bulat, dan ikon.
 
+const Dagang := preload("res://src/Dagang.gd")
+
 const BIRU := Color(0.24, 0.62, 1.0)
 const NAVY := Color(0.045, 0.085, 0.16, 0.88)
 const NAVY_TOMBOL := Color(0.085, 0.14, 0.24, 0.94)
@@ -19,11 +21,13 @@ const IKON := [
 ]
 
 var atlas: Texture
+var atlas_barang: Texture
 var _font := {}
 var _kotak := {}
 
 func _init() -> void:
 	atlas = load("res://assets/ui/ikon.png")
+	atlas_barang = load("res://assets/ui/barang.png")
 
 func huruf(ukuran: int, tebal := true) -> DynamicFont:
 	var k := ukuran * 2 + int(tebal)
@@ -77,3 +81,33 @@ func panel(c: CanvasItem, r: Rect2, radius := 16) -> void:
 
 func bulat(c: CanvasItem, pusat: Vector2, r: float, isi: Color, tepi: Color) -> void:
 	kotak(c, Rect2(pusat - Vector2(r, r), Vector2(r, r) * 2.0), isi, tepi, int(r), 3, 7)
+
+# keping koin emas
+func koin(c: CanvasItem, pusat: Vector2, r: float) -> void:
+	c.draw_circle(pusat, r, Color(0.72, 0.46, 0.05))
+	c.draw_circle(pusat, r * 0.84, Color(1.0, 0.8, 0.2))
+	c.draw_arc(pusat, r * 0.55, 0, TAU, 24, Color(0.8, 0.55, 0.08), max(1.5, r * 0.14), true)
+
+# jumlah koin dalam bingkai kecil; pojok = kiri atas
+func chip_koin(c: CanvasItem, pojok: Vector2, jumlah: int, tinggi := 40.0) -> Rect2:
+	var t := str(jumlah)
+	var r := Rect2(pojok, Vector2(lebar(t, 20) + 56, tinggi))
+	panel(c, r, int(tinggi * 0.45))
+	koin(c, pojok + Vector2(23, tinggi * 0.5), 12)
+	teks(c, pojok + Vector2(42, tinggi * 0.5 + 7).floor(), t, 20, KUNING)
+	return r
+
+# gambar barang / perlengkapan (petak 128 px, 8 per baris)
+func barang(c: CanvasItem, id: String, pusat: Vector2, ukuran: float, warna := Color.white) -> void:
+	var i := Dagang.IKON.find(id)
+	if i < 0:
+		return
+	var src := Rect2((i % 8) * 128, (i / 8) * 128, 128, 128)
+	c.draw_texture_rect_region(atlas_barang, Rect2(pusat - Vector2(ukuran, ukuran) * 0.5, Vector2(ukuran, ukuran)), src, warna)
+
+# ransel (ikon Inventaris / TAS), digambar dalam ukuran 54 x 63
+func tas(c: CanvasItem, pusat: Vector2) -> void:
+	kotak(c, Rect2(pusat + Vector2(-13, -33), Vector2(26, 18)), Color(0, 0, 0, 0), Color(0.62, 0.36, 0.14), 9, 5)
+	kotak(c, Rect2(pusat + Vector2(-27, -24), Vector2(54, 54)), Color(0.93, 0.56, 0.18), Color(0.62, 0.36, 0.14), 17, 3)
+	kotak(c, Rect2(pusat + Vector2(-18, 3), Vector2(36, 21)), Color(0.2, 0.5, 0.85), Color(0.1, 0.28, 0.55), 7, 2)
+	kotak(c, Rect2(pusat + Vector2(-4, -2), Vector2(8, 11)), Color(1.0, 0.85, 0.35), Color(0, 0, 0, 0), 3)

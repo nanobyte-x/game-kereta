@@ -1,7 +1,7 @@
 # Last Train
 
 Game kereta bertahan hidup di dunia beku tahun 2080, untuk Android (Godot 3.5, GLES2).
-Versi **0.7**: layar loading dan Lobby (tempat berkumpul sebelum berangkat). Rencana berikutnya ada di [ROADMAP.md](ROADMAP.md).
+Versi **0.8**: koin, Toko, Inventaris, dan 50 nama stasiun. Rencana berikutnya ada di [ROADMAP.md](ROADMAP.md).
 
 ## Ambil APK
 1. Buka tab **Actions** di GitHub, pilih jalankan **Build APK** yang paling baru (centang hijau).
@@ -12,8 +12,15 @@ Ini APK uji coba (debug), bukan untuk Play Store.
 
 ## Lobby
 Game terbuka di Lobby. Injak **kotak cahaya** di tengah (atau tekan **Mulai Main**), lalu pilih **MULAI**.
-Di Lobby bisa jalan, lari, lompat, naik tangga, dan duduk di bangku. Toko, Kelas, Misi, Pencapaian, dan
-Inventaris baru berupa tempatnya; isinya menyusul. Dari permainan, **MENU > Kembali ke Lobby**.
+Di Lobby bisa jalan, lari, lompat, naik tangga, duduk di bangku, belanja di **Toko**, dan melihat
+**Inventaris**. Kelas, Misi, dan Pencapaian baru berupa tempatnya; isinya menyusul. Dari permainan,
+**MENU > Kembali ke Lobby**.
+
+## Koin dan Toko
+- Berhenti di stasiun berikutnya memberi koin: 30, lalu naik 1% - 10% tiap checkpoint.
+- Toko **Beli**: perbekalan 5 koin (Kotak P3K 10). Masuk ke tas.
+- Toko **Upgrade**: senjata dan tas, mulai 20 koin lalu naik 5 tiap upgrade.
+- Tas berisi 10 barang, +2 tiap upgrade.
 
 ## Cara main
 | Aksi | HP | PC |
@@ -24,6 +31,7 @@ Inventaris baru berupa tempatnya; isinya menyusul. Dari permainan, **MENU > Kemb
 | Putar kanan / kiri / atas | tombol KANAN / KIRI / ATAS | R / L / U |
 | Taruh | TARUH | Q |
 | Makan / minum | MAKAN / MINUM (saat memegangnya) | G |
+| Buka tas / simpan barang | TAS / SIMPAN | B |
 | Pintu, duduk, tidur | tombol yang muncul saat dekat | F |
 | Kamera orang pertama / ketiga | KAMERA | V |
 | Kereta jalan sendiri | OTOMATIS (di kabin) | C |
@@ -38,7 +46,7 @@ Menu **MENU** membuka Pengaturan: tampilan, kontrol, grafis, audio, bahasa, dan 
 Waktu: pagi 4:30, siang 5:35, sore 4:35, malam 5:00. Permainan tersimpan otomatis.
 
 ## Yang belum ada (tahap berikutnya)
-Lapar/haus/suhu, inventaris, rarity loot, crafting, badai besar, musuh, tingkat kesulitan,
+Lapar/haus/suhu, senjata, rarity loot, crafting, badai besar, musuh, tingkat kesulitan,
 dan pantulan di air (pantulan baru ada di cermin gerbong kamar).
 
 ## Struktur
@@ -47,16 +55,19 @@ dan pantulan di air (pantulan baru ada di cermin gerbong kamar).
 | `src/App.gd` | Pintu masuk: pindah antara Lobby dan permainan |
 | `src/Lobi.gd`, `src/LobiHud.gd`, `src/Muat.gd` | Lobby dan layar loading |
 | `src/Karakter.gd` | Model karakter (dipakai Lobby dan permainan) |
-| `src/Main.gd` | Waktu, Otomatis/Stop, simpan, menghubungkan semuanya |
+| `src/Main.gd` | Waktu, Otomatis/Stop, checkpoint, simpan, menghubungkan semuanya |
+| `src/Profil.gd`, `src/Dagang.gd`, `src/PanelDagang.gd` | Koin, tas, upgrade; isi dan panel Toko |
+| `src/Stasiun.gd` | 50 nama stasiun dan hadiah koin |
 | `src/Pemain.gd` | Jalan, naik/turun kereta, kamera, karakter, cermin |
 | `src/Pegang.gd`, `src/Barang.gd` | Angkat, putar, taruh, makan/minum, tabrakan barang |
 | `src/Hud.gd`, `src/Menu.gd`, `src/Gaya.gd` | Kontrol sentuh, menu Pengaturan, gaya tampilan |
 | `src/Atur.gd`, `src/Bahasa.gd` | Simpanan pengaturan dan terjemahan |
 | `src/Sfx.gd` | Suara rekaman dan bunyi buatan kode |
 | `src/Sim.gd` | Mesin, traksi, rem udara, kompresor, waspada |
-| `src/Track.gd`, `src/World.gd` | Lintasan 2,2 km, salju, stasiun Cemara & Pinus |
+| `src/Track.gd`, `src/World.gd` | Lintasan 2,2 km, salju, dua bangunan stasiun |
 | `src/Train.gd`, `src/Aset.gd` | Tiga gerbong dan pemuatan model |
 | `tools/` | Skrip pembuat model (Blender), ikon, dan pengolah audio (tidak masuk APK) |
 
-Huruf Inter memakai lisensi OFL (`assets/font/Inter-LICENSE.txt`).
 | `test/` | Tes otomatis |
+
+Huruf Inter memakai lisensi OFL (`assets/font/Inter-LICENSE.txt`).

@@ -10,6 +10,7 @@ signal world_drag(index, rel)
 signal world_release(index)
 
 const Gaya := preload("res://src/Gaya.gd")
+const PanelDagang := preload("res://src/PanelDagang.gd")
 const RJ := 80.0                    # jari-jari joystick
 const GAS_NOTCH := [0, 2, 3, 5, 6, 8]      # tombol GAS 0..5 -> notch simulasi
 
@@ -18,11 +19,14 @@ var atur
 var gaya
 var s := {                          # keadaan dari Main
 	"duduk": false, "kabin": false, "auto": false, "pintu": "", "bisa_duduk": false, "bisa_tidur": false,
-	"pegang": "", "nama": "", "tahan": 0.0, "sah": false,
+	"pegang": "", "nama": "", "tahan": 0.0, "sah": false, "simpan": false,
 	"next": "-", "dist": 0.0, "limit": 0, "waktu": "PAGI", "fps": 0, "res": 0, "hint": "", "over": false,
-	"penumpang": 1, "kursi": 5, "gerbong": 3,
+	"penumpang": 1, "kursi": 5, "gerbong": 3, "koin": 0,
 }
 var menu := false                   # menu Pengaturan terbuka (ditangani Menu.gd)
+var tas_buka := false               # panel Inventaris terbuka
+var dagang                          # PanelDagang (diisi Main bersama profil)
+var profil
 var help := false
 var gelap := 0.0                    # layar gelap (tidur)
 var msg := ""
@@ -46,6 +50,10 @@ const HELP := [
 
 func _ready() -> void:
 	gaya = Gaya.new()
+	dagang = PanelDagang.new()
+	dagang.gaya = gaya
+	dagang.profil = profil
+	dagang.tab_tampil = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	anchor_right = 1.0
 	anchor_bottom = 1.0
@@ -108,6 +116,8 @@ func susun() -> Array:
 	var t := []
 	if menu:
 		return t
+	if tas_buka:
+		return dagang.tombol(v, "barang")
 	t.append(_kotak("menu", Rect2(v.x - 142, 14, 128, 50), "MENU", "menu", Gaya.NAVY))
 	t.append(_kotak("kamera", Rect2(v.x - 286, 14, 136, 50), "KAMERA", "kamera", Gaya.NAVY))
 	var merah := Color(0.82, 0.08, 0.07, 0.96)
@@ -132,12 +142,15 @@ func susun() -> Array:
 	var dasar := Vector2(v.x - 118, v.y - 128)
 	if s.pegang == "":
 		t.append(_bulat("tangan", dasar, 66, "", Gaya.NAVY, true))
+		t.append(_bulat("tas", dasar + Vector2(-150, 14), 46, "TAS"))
 	else:
 		t.append(_bulat("taruh", dasar, 66, "TARUH", Color(0.08, 0.55, 0.3, 0.96) if s.sah else Color(0.5, 0.16, 0.16, 0.92)))
 		t.append(_bulat("kiri", dasar + Vector2(-150, -6), 46, "KIRI"))
 		t.append(_bulat("kanan", dasar + Vector2(-112, -112), 46, "KANAN"))
 		t.append(_bulat("atas", dasar + Vector2(-8, -150), 46, "ATAS"))
 		t.append(_bulat("batal", dasar + Vector2(-262, 30), 38, "BATAL"))
+		if s.simpan:
+			t.append(_bulat("simpan", dasar + Vector2(-244, -74), 46, "SIMPAN", Color(0.5, 0.3, 0.08, 0.96)))
 		if s.pegang == "makanan":
 			t.append(_kotak("makan", Rect2(dasar + Vector2(-334, -130), Vector2(108, 104)), "MAKAN", "", Color(0.62, 0.38, 0.05, 0.96)))
 		elif s.pegang == "minuman":
@@ -229,6 +242,14 @@ func _down(i: int, p: Vector2) -> void:
 	if help:
 		help = false
 		_touch[i] = {"id": "none", "pos": p}
+		return
+	if tas_buka:
+		for b in susun():
+			if b.rect.grow(3).has_point(p):
+				_touch[i] = {"id": b.id, "pos": p, "tahan": false}
+				emit_signal("pressed", b.id)
+				return
+		_touch[i] = {"id": "none", "pos": p, "tahan": false}
 		return
 	for b in susun():
 		var kena: bool = (p.distance_to(b.c) <= b.r + 8) if b.bulat else b.rect.grow(3).has_point(p)
@@ -361,6 +382,11 @@ func _gambar_tombol(b: Dictionary) -> void:
 			"atas":
 				gaya.ikon(self, "segitiga", b.c + Vector2(0, -10), 34)
 				gaya.tengah(self, Rect2(b.c + Vector2(-44, 12), Vector2(88, 20)), tr(b.label), 13)
+			"tas", "simpan":
+				draw_set_transform(b.c + Vector2(0, -9), 0, Vector2(0.62, 0.62))
+				gaya.tas(self, Vector2.ZERO)
+				draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+				gaya.tengah(self, Rect2(b.c + Vector2(-44, 15), Vector2(88, 20)), tr(b.label), 13)
 			"otomatis", "stop":
 				gaya.ikon(self, b.id, b.c + Vector2(0, -11), 34 if b.id == "otomatis" else 30)
 				gaya.tengah(self, Rect2(b.c + Vector2(-b.r + 4, 9), Vector2(b.r * 2 - 8, 24)), tr(b.label), 15 if b.id == "otomatis" else 18)
@@ -448,8 +474,12 @@ func _info_besar() -> void:
 		gaya.teks(self, Vector2(x0 + 28, 145).floor(), kol[i][2], 18)
 
 func _info_kecil() -> void:
-	gaya.panel(self, Rect2(14, 14, 318, 74), 18)
-	gaya.teks(self, Vector2(32, 46), "%s   %d m" % [s.next, int(s.dist)], 20)
+	gaya.panel(self, Rect2(14, 14, 356, 74), 18)
+	var judul := "%s   %d m" % [s.next, int(s.dist)]
+	var ukuran := 20
+	while ukuran > 12 and gaya.lebar(judul, ukuran) > 322:
+		ukuran -= 1
+	gaya.teks(self, Vector2(32, 46), judul, ukuran)
 	var fase: String = tr(s.waktu)
 	gaya.teks(self, Vector2(32, 73), fase, 17, Gaya.KUNING)
 	gaya.teks(self, Vector2(32 + gaya.lebar(fase, 17) + 12, 73), "%d %s" % [int(round(sim.kmh())), tr("km/j")], 15, Gaya.REDUP, false)
@@ -471,6 +501,12 @@ func _joystick(v: Vector2) -> void:
 func _draw() -> void:
 	var v := view_size()
 	var besar: bool = s.duduk or s.kabin
+	if tas_buka and not menu:
+		var ditekan := ""
+		for k in _touch:
+			ditekan = _touch[k].id
+		dagang.gambar(self, v, "barang", ditekan, msg if msg_t > 0.0 else "", msg_bad)
+		return
 	if not help and not menu:
 		# tanda bidik di tengah
 		var c := (v * 0.5).floor()
@@ -490,6 +526,7 @@ func _draw() -> void:
 			_info_besar()
 		else:
 			_info_kecil()
+		gaya.chip_koin(self, Vector2(442 if besar else 378, 14), s.koin)
 		if atur.d.tampil_fps:
 			gaya.tengah(self, Rect2(v.x * 0.5 - 90, 8, 180, 20), "%d FPS  %dp" % [s.fps, s.res], 13, Color(0.75, 1.0, 0.75, 0.85), false)
 
@@ -532,7 +569,7 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, v), Color(0.01, 0.02, 0.05, 0.62))
 		var rp := Rect2(floor(v.x * 0.5 - 450), floor(v.y * 0.5 - 250), 900, 500)
 		gaya.panel(self, rp, 22)
-		gaya.tengah(self, Rect2(rp.position + Vector2(0, 18), Vector2(rp.size.x, 52)), "LAST TRAIN  v0.7", 36, Gaya.KUNING)
+		gaya.tengah(self, Rect2(rp.position + Vector2(0, 18), Vector2(rp.size.x, 52)), "LAST TRAIN  v0.8", 36, Gaya.KUNING)
 		var y := rp.position.y + 88
 		for t in HELP:
 			gaya.tengah(self, Rect2(rp.position.x + 20, y, rp.size.x - 40, 34), tr(t), 18, Color.white, false)

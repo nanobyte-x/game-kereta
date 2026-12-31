@@ -6,7 +6,7 @@ signal aksi(id)
 signal tutup()
 
 const Bahasa := preload("res://src/Bahasa.gd")
-const VERSI := "0.7"
+const VERSI := "0.8"
 const W := 1040.0
 const H := 640.0
 const TAB := [["tampilan", "Tampilan", "monitor"], ["kontrol", "Kontrol", "gamepad"], ["grafis", "Grafis", "grafik"],

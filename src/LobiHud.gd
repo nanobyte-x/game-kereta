@@ -6,9 +6,11 @@ signal look(rel)
 signal zoom(factor)
 
 const Gaya := preload("res://src/Gaya.gd")
+const PanelDagang := preload("res://src/PanelDagang.gd")
 const RJ := 80.0
 
-# panel "segera hadir" untuk isi yang dibuat di tahap berikutnya
+# nama & keterangan tiap bangunan; Toko dan Inventaris punya panel sendiri (PanelDagang.gd),
+# sisanya panel "segera hadir"
 const ISI := {
 	"inventaris": ["Inventaris", "Lihat barang dan perlengkapan yang kamu punya."],
 	"toko": ["Toko", "Beli perbekalan dan upgrade perlengkapan dengan koin."],
@@ -24,7 +26,10 @@ var atur
 var gaya
 var menu := false                   # menu Pengaturan terbuka (ditangani Menu.gd)
 var dialog := false                 # pilihan Mulai / Batal
-var info := ""                      # panel "segera hadir" yang terbuka
+var info := ""                      # panel yang terbuka: "toko", "inventaris", "kelas", ...
+var tab := ""                       # tab panel Toko / Inventaris
+var profil                          # koin & inventaris (Profil.gd)
+var dagang                          # PanelDagang
 var joy := Vector2.ZERO
 var lari := false
 var kursi := -1
@@ -35,6 +40,7 @@ var res := 0
 var _touch := {}
 var _pesan := ""
 var _pesan_t := 0.0
+var _buruk := false
 var _logo: Texture
 var _ikon := {}
 
@@ -44,16 +50,30 @@ func _ready() -> void:
 	anchor_right = 1.0
 	anchor_bottom = 1.0
 	_logo = load("res://assets/ui/logo.png")
+	dagang = PanelDagang.new()
+	dagang.gaya = gaya
+	dagang.profil = profil
 
-func pesan(t: String) -> void:
-	if atur.d.tampil_notif:
+func buka_panel(id: String) -> void:
+	info = id
+	tab = {"toko": "beli", "inventaris": "barang"}.get(id, "")
+	_pesan_t = 0.0
+
+func berpanel() -> bool:
+	return info == "toko" or info == "inventaris"
+
+func pesan(t: String, buruk := false) -> void:
+	if buruk or atur.d.tampil_notif:
 		_pesan = t
+		_buruk = buruk
 		_pesan_t = 3.0
 		update()
 
 func _process(dt: float) -> void:
 	if _pesan_t > 0.0:
 		_pesan_t -= dt
+		if _pesan_t <= 0.0:
+			update()
 
 func ikon_gedung(id: String) -> Texture:
 	var k: String = id + "_" + atur.d.bahasa
@@ -85,6 +105,8 @@ func susun() -> Array:
 	var t := []
 	if menu:
 		return t
+	if berpanel():
+		return dagang.tombol(v, tab)
 	if info != "":
 		var r := rect_info()
 		t.append(_tombol("tutup_info", Rect2(r.position.x + 250, r.end.y - 84, 200, 60), "TUTUP"))
@@ -193,13 +215,6 @@ func _joystick(v: Vector2) -> void:
 		draw_colored_polygon(PoolVector2Array([u, u - arah * 11 + sisi * 9, u - arah * 11 - sisi * 9]), Color(1, 1, 1, 0.7))
 	draw_circle(pusat + joy * RJ * (1.6 if lari else 1.0), 34, Color(0.8, 0.88, 1.0, 0.65 if lari else 0.45))
 
-# ransel (ikon Inventaris)
-func _tas(c: Vector2) -> void:
-	gaya.kotak(self, Rect2(c + Vector2(-13, -33), Vector2(26, 18)), Color(0, 0, 0, 0), Color(0.62, 0.36, 0.14), 9, 5)
-	gaya.kotak(self, Rect2(c + Vector2(-27, -24), Vector2(54, 54)), Color(0.93, 0.56, 0.18), Color(0.62, 0.36, 0.14), 17, 3)
-	gaya.kotak(self, Rect2(c + Vector2(-18, 3), Vector2(36, 21)), Color(0.2, 0.5, 0.85), Color(0.1, 0.28, 0.55), 7, 2)
-	gaya.kotak(self, Rect2(c + Vector2(-4, -2), Vector2(8, 11)), Color(1.0, 0.85, 0.35), Color(0, 0, 0, 0), 3)
-
 func _bar(b: Dictionary, i: int) -> void:
 	var r: Rect2 = b.rect
 	var aktif := _ada(b.id)
@@ -212,7 +227,7 @@ func _bar(b: Dictionary, i: int) -> void:
 	gaya.kotak(self, r, Color(0.09, 0.13, 0.32, 0.94) if not aktif else Color(0.18, 0.28, 0.6, 0.96), Color(0.42, 0.56, 0.95, 0.8), 20, 3, 6)
 	var tengah := r.position + Vector2(r.size.x * 0.5, 41)
 	if BAR[i][2] == "tas":
-		_tas(tengah)
+		gaya.tas(self, tengah)
 	else:
 		draw_texture_rect(ikon_gedung(BAR[i][2]), Rect2(tengah - Vector2(36, 36), Vector2(72, 72)), false)
 	gaya.tengah(self, Rect2(r.position + Vector2(0, 76), Vector2(r.size.x, 24)), tr(b.label), 15)
@@ -252,11 +267,18 @@ func _draw() -> void:
 	var v := get_viewport_rect().size
 	if menu:
 		return
+	if berpanel():
+		var ditekan := ""
+		for k in _touch:
+			ditekan = _touch[k].id
+		dagang.gambar(self, v, tab, ditekan, _pesan if _pesan_t > 0.0 else "", _buruk)
+		return
 	if info == "":
 		draw_texture_rect(_logo, Rect2(16, 12, 214, 214.0 * _logo.get_height() / _logo.get_width()), false)
 		if atur.d.tampil_fps:
 			gaya.tengah(self, Rect2(v.x * 0.5 - 90, 8, 180, 20), "%d FPS  %dp" % [fps, res], 13, Color(0.9, 1.0, 0.9, 0.9), false)
 		_joystick(v)
+		gaya.chip_koin(self, Vector2(v.x - 286 - 24 - (gaya.lebar(str(profil.koin), 20) + 56), 19), profil.koin)
 		if dialog:
 			var r := rect_dialog()
 			gaya.kotak(self, r, Color(0.045, 0.085, 0.2, 0.95), Color(0.45, 0.75, 1.0), 24, 3, 14)
@@ -282,12 +304,7 @@ func _draw() -> void:
 		gaya.kotak(self, r, Color(0.045, 0.085, 0.2, 0.97), Color(0.45, 0.65, 1.0), 26, 4, 14)
 		gaya.tengah(self, Rect2(r.position + Vector2(0, 20), Vector2(r.size.x, 40)), tr(ISI[info][0]), 34, Gaya.KUNING)
 		var tengah := r.position + Vector2(r.size.x * 0.5, 160)
-		if info == "inventaris":
-			draw_set_transform(tengah, 0, Vector2(2.4, 2.4))
-			_tas(Vector2.ZERO)
-			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
-		else:
-			draw_texture_rect(ikon_gedung(info), Rect2(tengah - Vector2(90, 90), Vector2(180, 180)), false)
+		draw_texture_rect(ikon_gedung(info), Rect2(tengah - Vector2(90, 90), Vector2(180, 180)), false)
 		gaya.tengah(self, Rect2(r.position + Vector2(20, 262), Vector2(r.size.x - 40, 28)), tr(ISI[info][1]), 19, Color.white, false)
 		gaya.tengah(self, Rect2(r.position + Vector2(20, 304), Vector2(r.size.x - 40, 28)), tr("Segera hadir di pembaruan berikutnya."), 18, Gaya.REDUP)
 		for b in susun():

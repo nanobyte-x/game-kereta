@@ -361,7 +361,7 @@ func _ground() -> void:
 func _station(i: int) -> void:
 	var st: Dictionary = track.stations[i]
 	var root := Spatial.new()
-	root.name = "Stasiun_" + st.name
+	root.name = "Stasiun_%d" % i
 	root.transform = track.xform(st.s)          # -z = arah maju, peron di kiri (-x)
 	add_child(root)
 	var data: Dictionary = aset.json("stasiun")
@@ -397,12 +397,12 @@ func _station(i: int) -> void:
 	toko.light_energy = 0.8
 	toko.light_cull_mask = aset.LAPIS_PEMAIN
 	root.add_child(toko)
-	_papan_nama(root, st.name)
-	stasiun.append({"node": root, "isi": isi, "s": st.s, "nama": st.name, "data": data, "pintu": pintu, "buka": 0.0})
+	var papan := _papan_nama(root, st.name)
+	stasiun.append({"node": root, "isi": isi, "s": st.s, "nama": st.name, "papan": papan, "data": data, "pintu": pintu, "buka": 0.0})
 
 # Papan nama stasiun di peron. Teksnya dibuat saat jalan (bisa nama apa saja);
 # papan hasil bake dulu saling menimpa sehingga tampil hitam polos.
-func _papan_nama(root: Spatial, nama: String) -> void:
+func _papan_nama(root: Spatial, nama: String) -> Array:
 	if _font_papan == null:
 		_font_papan = DynamicFont.new()
 		_font_papan.font_data = load("res://assets/font/DejaVuSans-Bold.ttf")
@@ -423,15 +423,39 @@ func _papan_nama(root: Spatial, nama: String) -> void:
 	var mesh := st.commit()
 	mesh.surface_set_material(0, m)
 	root.add_child(_mesh_diam(mesh))
+	var label := []
 	for sisi in [1, -1]:
 		var l := Label3D.new()
 		l.font = _font_papan
-		l.text = nama.to_upper()
-		l.pixel_size = min(0.0045, 3.0 / _font_papan.get_string_size(l.text).x)
 		l.double_sided = false
+		l.line_spacing = -8.0
 		l.translation = Vector3(-5.3 + 0.064 * sisi, 3.53, -3.5)
 		l.rotation_degrees = Vector3(0, 90 * sisi, 0)
 		root.add_child(l)
+		_tulis_papan(l, nama)
+		label.append(l)
+	return label
+
+# nama ditulis dua baris: nama tempat besar, jenis stasiunnya di bawah
+func _tulis_papan(l: Label3D, nama: String) -> void:
+	var kata := nama.to_upper().split(" ")
+	var teks: String = kata[0]
+	if kata.size() > 1:
+		kata.remove(0)
+		teks += "\n" + kata.join(" ")
+	l.text = teks
+	var lebar := 1.0
+	for baris in teks.split("\n"):
+		lebar = max(lebar, _font_papan.get_string_size(baris).x)
+	l.pixel_size = min(0.0026, 3.1 / lebar)
+
+# ganti nama stasiun ke-i (papan, HUD, dan pesan ikut)
+func ganti_nama(i: int, nama: String) -> void:
+	var st: Dictionary = stasiun[i]
+	st.nama = nama
+	track.stations[i].name = nama
+	for l in st.papan:
+		_tulis_papan(l, nama)
 
 func _mesh_diam(mesh: Mesh) -> MeshInstance:
 	var mi := MeshInstance.new()

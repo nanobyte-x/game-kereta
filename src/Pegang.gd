@@ -15,6 +15,7 @@ var sim
 
 var pegang = null            # barang yang sedang dipegang
 var asal := {}               # posisi sebelum diangkat (untuk batal)
+var dari_tas := false          # barang di tangan berasal dari tas
 var bidikan = null           # barang di tengah tanda +
 var tahan := 0.0             # 0..LAMA_ANGKAT
 var sah := false
@@ -147,6 +148,7 @@ func _angkat(it: Dictionary) -> void:
 	tahan = 0.0
 	asal = {"ruang": it.ruang, "pos": it.pos, "yaw": it.yaw, "pitch": it.pitch}
 	pegang = it
+	dari_tas = false
 	bidikan = null
 	barang.daftar.erase(it)
 	var t := _xform_ruang(it.ruang)
@@ -154,6 +156,35 @@ func _angkat(it: Dictionary) -> void:
 	putaran = wrapf(it.yaw - atan2(-f.x, -f.z), -PI, PI)
 	emit_signal("bunyi", "pick")
 	_bayangan()
+
+# keluarkan barang dari tas ke tangan; baru benar-benar berpindah saat ditaruh / dipakai
+func ambil_dari_tas(kind: String) -> void:
+	if pegang != null or pemain.duduk:
+		return
+	var r: Array = ruang_aktif()[0]
+	pegang = {"kind": kind, "ruang": r[0], "pos": Vector3(), "yaw": 0.0, "pitch": 0, "node": aset.benda(kind)}
+	dari_tas = true
+	asal = {}
+	bidikan = null
+	putaran = 0.0
+	tahan = 0.0
+	emit_signal("bunyi", "pick")
+	_bayangan()
+
+# barang di tangan dilepas tanpa ditaruh di dunia (masuk tas)
+func lepas_ke_tas() -> void:
+	if pegang == null:
+		return
+	if pegang.node.get_parent() != null:
+		pegang.node.queue_free()
+	else:
+		pegang.node.free()
+	pegang = null
+	dari_tas = false
+
+# boleh dimasukkan tas: bukan perabot atau alas
+func bisa_disimpan() -> bool:
+	return pegang != null and not jenis() in ["perabot", "alas"]
 
 func _xform_ruang(ruang: String) -> Transform:
 	if ruang == "kereta":
@@ -191,6 +222,7 @@ func taruh() -> bool:
 	pegang.node.material_override = aset.mat_bake("benda")
 	barang.daftar.append(pegang)
 	pegang = null
+	dari_tas = false
 	emit_signal("bunyi", "place")
 	return true
 
@@ -220,10 +252,14 @@ func konsumsi() -> void:
 	emit_signal("bunyi", "eat" if j == "makanan" else "drink")
 	pegang.node.queue_free()
 	pegang = null
+	dari_tas = false
 
 # kembalikan barang yang dipegang ke tempat semula
 func batal() -> void:
 	if pegang == null:
+		return
+	if dari_tas:                       # kembali ke tas
+		lepas_ke_tas()
 		return
 	for k in asal:
 		pegang[k] = asal[k]
