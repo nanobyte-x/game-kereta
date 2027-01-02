@@ -90,6 +90,13 @@ jobs:
           grep -q "^GAGAL: 0" "$RUNNER_TEMP/tes_dagang.log"
           ! grep -q "SCRIPT ERROR" "$RUNNER_TEMP/tes_dagang.log"
 
+      - name: Tes status pemain dan gaya stasiun
+        run: |
+          set -o pipefail
+          timeout 600 godot --path . -s test/test_status.gd 2>&1 | tee "$RUNNER_TEMP/tes_status.log" | grep -E "^(OK|GAGAL)|SCRIPT ERROR"
+          grep -q "^GAGAL: 0" "$RUNNER_TEMP/tes_status.log"
+          ! grep -q "SCRIPT ERROR" "$RUNNER_TEMP/tes_status.log"
+
       - name: Tes alur loading dan Lobby
         run: |
           set -o pipefail
@@ -111,8 +118,8 @@ jobs:
           t=$(grep -c '\.etc\.stex$' "$RUNNER_TEMP/isi.txt")
           echo "tekstur ETC di dalam APK: $t"
           test "$t" -ge 23
-          for a in benda tinggal genset kabin toko lobi lobi_gedung lobi_lantai muat; do grep -q "\.import/$a\.jpg-.*\.stex" "$RUNNER_TEMP/isi.txt"; done
-          for a in benda tinggal genset kabin stasiun lobi; do grep -q "assets/lt/$a\.json" "$RUNNER_TEMP/isi.txt"; done
+          for a in benda tinggal genset kabin toko lobi lobi_gedung lobi_lantai muat tanda st0 st1 st2 st3 st4; do grep -q "\.import/$a\.jpg-.*\.stex" "$RUNNER_TEMP/isi.txt"; done
+          for a in benda tinggal genset kabin stasiun lobi st0 st1 st2 st3 st4; do grep -q "assets/lt/$a\.json" "$RUNNER_TEMP/isi.txt"; done
           ls -lh build/last-train.apk
 
       - uses: actions/upload-artifact@v4

@@ -9,6 +9,7 @@ const Bahasa := preload("res://src/Bahasa.gd")
 const Kecerahan := preload("res://src/Kecerahan.gd")
 const Profil := preload("res://src/Profil.gd")
 const Stasiun := preload("res://src/Stasiun.gd")
+const Status := preload("res://src/Status.gd")
 const LANGKAH := ["_muat_dasar", "_muat_dunia", "_muat_kereta", "_muat_barang", "_muat_pemain", "_muat_hud"]
 
 const F := 1.25
@@ -57,6 +58,8 @@ var auto_siap := false
 var auto_tujuan := 0
 var night := 0.0
 var profil                          # koin & inventaris (Profil.gd)
+var status                          # Health, Haus, Lapar, Stamina (Status.gd)
+var _lelah_lalu := false
 var ke := 0                         # checkpoint terakhir (indeks nama stasiun)
 var upah := 0.0                     # koin checkpoint terakhir
 var _sudah_jalan := false           # sudah bergerak sejak checkpoint terakhir
@@ -68,6 +71,7 @@ var _vis_t := 0.0
 var _langit_t := 0.0
 var _simpan_t := 20.0
 var _tidur_t := -1.0
+var _pingsan_tidur := false         # layar gelap karena pingsan, bukan tidur
 var _stopping_lalu := false
 
 func _ready() -> void:
@@ -118,6 +122,7 @@ func _muat_barang() -> void:
 	randomize()
 	profil = Profil.new()
 	profil.muat()
+	status = Status.new()
 	sim.distance = track.stations[0].s
 	_tersimpan = _muat()
 	_pasang_nama()
@@ -131,6 +136,7 @@ func _muat_pemain() -> void:
 
 	pegang = load("res://src/Pegang.gd").new()
 	pegang.setup(barang, pemain, train, world, aset, sim)
+	pegang.status = status
 
 
 func _muat_hud() -> void:
@@ -144,6 +150,7 @@ func _muat_hud() -> void:
 	hud.sim = sim
 	hud.atur = atur
 	hud.profil = profil
+	hud.status = status
 	layer.add_child(hud)
 	hud.dagang.benda_info = aset.benda_info
 	hud.help = _tersimpan.empty()
@@ -347,6 +354,7 @@ func _muat() -> Dictionary:
 	fase_t = float(d.get("fase_t", 0.0))
 	ke = int(max(0, d.get("ke", 0)))
 	upah = float(d.get("upah", 0.0))
+	status.dari_data(d.get("status"))
 	return d
 
 func simpan() -> void:
@@ -363,7 +371,7 @@ func simpan() -> void:
 	var f := File.new()
 	if f.open(SIMPAN, File.WRITE) == OK:
 		f.store_string(to_json({"v": 3, "jarak": sim.distance, "fase": fase, "fase_t": fase_t,
-			"ke": ke, "upah": upah, "items": items}))
+			"ke": ke, "upah": upah, "status": status.ke_data(), "items": items}))
 		f.close()
 
 func _isi_barang(tersimpan: Dictionary) -> void:
@@ -379,10 +387,13 @@ func _isi_barang(tersimpan: Dictionary) -> void:
 			barang.buat(b[0], "s%d" % i, Vector3(b[1], b[2], b[3]), deg2rad(b[4]))
 
 # ---------------------------------------------------------------- checkpoint & koin
-# stasiun ke-n ada di bangunan n % 2; bangunan satunya sudah memakai nama berikutnya
+# stasiun ke-n ada di bangunan n % 2; bangunan satunya sudah memakai nama berikutnya.
+# Gaya bangunan ikut nomor stasiunnya, jadi stasiun berurutan selalu berbeda.
 func _pasang_nama() -> void:
 	for i in world.stasiun.size():
-		world.ganti_nama(i, Stasiun.nama(ke if i == ke % 2 else ke + 1))
+		var n := ke if i == ke % 2 else ke + 1
+		world.ganti_nama(i, Stasiun.nama(n))
+		world.ganti_gaya(i, n % world.GAYA_STASIUN)
 
 # kereta berhenti di stasiun berikutnya? hasil: koin yang didapat (0 bila belum)
 func _cek_tiba() -> int:
@@ -398,8 +409,24 @@ func _cek_tiba() -> int:
 	profil.koin += dapat
 	profil.simpan()
 	_pasang_nama()                   # bangunan yang baru ditinggalkan (jauh) dapat nama berikutnya
+	_isi_ulang((ke + 1) % 2)         # ... dan rak minimarketnya diisi lagi
 	simpan()
 	return dapat
+
+# makanan & minuman di rak yang sudah habis diisi lagi; tidak menimpa barang lain
+func _isi_ulang(i: int) -> void:
+	var ruang := "s%d" % i
+	for b in world.stasiun[i].data.barang:
+		if not aset.benda_info[b[0]].jenis in ["makanan", "minuman"]:
+			continue
+		var p := Vector3(b[1], b[2], b[3])
+		var kosong := true
+		for it in barang.daftar:
+			if it.ruang == ruang and it.pos.distance_to(p) < 0.16:
+				kosong = false
+				break
+		if kosong:
+			barang.buat(b[0], ruang, p, deg2rad(b[4]))
 
 # ---------------------------------------------------------------- Otomatis & Stop
 func _stasiun_berikut() -> int:
@@ -523,7 +550,7 @@ func _on_pressed(id: String) -> void:
 		"kanan": pegang.putar(1)
 		"atas": pegang.guling()
 		"batal": pegang.batal()
-		"makan", "minum": _konsumsi()
+		"makan", "minum", "pakai": _konsumsi()
 		"tas": _buka_tas()
 		"simpan": _ke_tas()
 		"tutup_info": _tutup_tas()
@@ -635,10 +662,38 @@ func _taruh() -> void:
 func _konsumsi() -> void:
 	var dari: bool = pegang.dari_tas
 	var kind: String = "" if pegang.pegang == null else pegang.pegang.kind
-	pegang.konsumsi()
-	if dari and kind != "" and pegang.pegang == null:
+	if not pegang.konsumsi():
+		return
+	if dari:
 		profil.keluarkan(kind)
 		profil.simpan()
+	simpan()
+
+# ---------------------------------------------------------------- pingsan
+# health habis: kereta dihentikan, bangun lagi di samping ranjang
+func _pingsan() -> void:
+	status.bangun()
+	if pegang.pegang != null:
+		pegang.batal()
+	auto_on = false
+	sim.auto = false
+	if abs(sim.speed) > 0.05:
+		sim.start_stop()
+	sim.speed = 0.0
+	sim.accel = 0.0
+	sim.throttle = 0
+	sim.parking = true
+	pemain.duduk = false
+	pemain.tp = false
+	pemain.dalam = true
+	pemain.pos = Vector3(0, F, train.CARS[2].z)
+	pemain.yaw = 0.0
+	pemain.pitch = -0.2
+	hud.lepas_semua()
+	_grab.clear()
+	_tidur_t = 1.4                      # layar gelap lalu terang lagi
+	_pingsan_tidur = true
+	simpan()
 
 # ---------------------------------------------------------------- aksi
 func _kamera() -> void:
@@ -785,7 +840,14 @@ func _physics_process(dt: float) -> void:
 		lari = Input.is_key_pressed(KEY_SHIFT)
 	if _tidur_t >= 0.0:
 		joy = Vector2.ZERO
+	lari = lari and status.bisa_lari()
 	pemain.gerak(joy, lari, dt)
+	status.update(dt, lari and pemain.laju() > 0.1)
+	if status.lelah and not _lelah_lalu:
+		hud.show_message(tr("Kehabisan stamina, jalan dulu"), true)
+	_lelah_lalu = status.lelah
+	if status.health <= 0.0:
+		_pingsan()
 
 func _process(dt: float) -> void:
 	var diam := _jeda()
@@ -887,6 +949,7 @@ func _isi_hud(di_kabin: bool, over: bool) -> void:
 	s.over = over
 	s.gerbong = train.vehicles.size()
 	s.koin = profil.koin
+	s.obat = pegang.obat()
 	menu.info = {"res": s.res, "fps": s.fps}
 	s.hint = _petunjuk(di_kabin)
 	hud.update()
@@ -917,17 +980,22 @@ func _proses_tidur(dt: float) -> void:
 	if _tidur_t < 1.4:
 		hud.gelap = _tidur_t / 1.4
 	elif _tidur_t < 3.0:
-		if fase != 0 or fase_t > 1.0:
+		if not _pingsan_tidur and (fase != 0 or fase_t > 1.0):
 			fase = 0
 			fase_t = 0.0
 			_langit()
+			status.tidur()
 		hud.gelap = 1.0
 	elif _tidur_t < 4.4:
 		hud.gelap = 1.0 - (_tidur_t - 3.0) / 1.4
 	else:
 		_tidur_t = -1.0
 		hud.gelap = 0.0
-		hud.show_message(tr("Selamat pagi"))
+		if _pingsan_tidur:
+			_pingsan_tidur = false
+			hud.show_message(tr("Lu pingsan. Makan dan minum dulu"), true)
+		else:
+			hud.show_message(tr("Selamat pagi"))
 	hud.update()
 
 func _notification(what: int) -> void:

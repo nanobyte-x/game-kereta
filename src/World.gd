@@ -4,14 +4,9 @@ extends Spatial
 # Di GLES2 tiap instance MultiMesh / partikel = 1 draw call, jadi semua benda
 # berulang digabung menjadi beberapa mesh statis per petak.
 const CHUNK := 48.0
-const PINUS := [                       # tabrakan tambahan di luar toko: [x0, x1, z0, z1]
-	[-5.82, -5.68, 21.9, 22.1], [-5.82, -5.68, 16.9, 17.1], [-5.82, -5.68, 12.3, 12.5],
-	[-5.82, -5.68, 5.5, 5.7], [-5.82, -5.68, -0.1, 0.1], [-5.82, -5.68, -5.9, -5.7],
-	[-5.62, -5.05, 18.2, 19.8], [-5.62, -5.05, 14.2, 15.8], [-5.62, -5.05, -2.0, -0.4], [-5.62, -5.05, -7.0, -5.4],
-	[-5.84, -5.36, 3.56, 4.04], [-5.84, -5.36, 16.96, 17.44], [-4.68, -4.52, 26.9, 27.1], [-4.68, -4.52, -11.1, -10.9],
-	[-6.0, -5.9, 2.1, 3.1], [-5.35, -5.25, -2.05, -1.95], [-5.35, -5.25, -5.05, -4.95],
-	[-17.9, -15.7, 10.5, 14.5], [-18.3, -16.1, 5.0, 9.0], [-20.5, -16.5, -4.5, -2.5],
-	[-19.6, -18.4, -12.6, -8.0], [-21.1, -20.9, -12.0, 20.0]]
+const TETAP := [                       # tabrakan yang sama di semua gaya: tiang papan nama, papan info
+	[-6.0, -5.9, 2.1, 3.1], [-5.35, -5.25, -2.05, -1.95], [-5.35, -5.25, -5.05, -4.95]]
+const GAYA_STASIUN := 5               # lima gaya bangunan (tools/model/stasiun_gaya.py)
 var track
 var mats
 var aset
@@ -24,6 +19,9 @@ var draw_sleeper_dekat := 20.0
 var draw_stone := 30.0
 var salju_mat: SpatialMaterial
 var _font_papan: DynamicFont
+var _mat_tanda: SpatialMaterial       # papan & lampu menyala, dipakai semua stasiun
+var _malam := 0.0
+var _mesh_gaya := {}                  # gaya -> {badan, tanda}
 
 func build(t, m, a) -> void:
 	track = t
@@ -365,11 +363,6 @@ func _station(i: int) -> void:
 	root.transform = track.xform(st.s)          # -z = arah maju, peron di kiri (-x)
 	add_child(root)
 	var data: Dictionary = aset.json("stasiun")
-	var luar: Spatial = aset.model("lt_stasiun")
-	root.add_child(luar)
-	var lampu: Dictionary = mats.apply(luar, ["lamp"])
-	if lampu.has("lamp"):
-		night_mats.append({"mat": lampu.lamp, "energy": 2.2})
 	var isi := Spatial.new()                    # interior toko + barangnya: hanya digambar bila dekat
 	root.add_child(isi)
 	var dalam: Spatial = aset.dalam("toko")
@@ -398,7 +391,47 @@ func _station(i: int) -> void:
 	toko.light_cull_mask = aset.LAPIS_PEMAIN
 	root.add_child(toko)
 	var papan := _papan_nama(root, st.name)
-	stasiun.append({"node": root, "isi": isi, "s": st.s, "nama": st.name, "papan": papan, "data": data, "pintu": pintu, "buka": 0.0})
+	stasiun.append({"node": root, "isi": isi, "s": st.s, "nama": st.name, "papan": papan, "data": data, "pintu": pintu, "buka": 0.0,
+		"gaya": -1, "luar": {"badan": _mesh_diam(null), "tanda": _mesh_diam(null)}, "badan": null, "tembok_gaya": []})
+	root.add_child(stasiun[i].luar.badan)
+	root.add_child(stasiun[i].luar.tanda)
+	ganti_gaya(i, i % GAYA_STASIUN)
+	stasiun[i].luar.tanda.material_override = _mat_tanda
+
+# Bangunan luar stasiun ke-i diganti gaya lain. Tekstur bake dimuat saat dipakai,
+# jadi hanya dua (dua stasiun) yang ada di memori; mesh-nya kecil dan disimpan
+# (server tanpa tampilan juga crash bila mesh dilepas).
+func ganti_gaya(i: int, g: int) -> void:
+	var st: Dictionary = stasiun[i]
+	if st.gaya == g:
+		return
+	st.gaya = g
+	if _mat_tanda == null:
+		_mat_tanda = SpatialMaterial.new()
+		_mat_tanda.flags_unshaded = true
+		_mat_tanda.albedo_texture = load("res://assets/lt/tanda.jpg")
+	if not _mesh_gaya.has(g):
+		var isi := {}
+		var asal: Spatial = aset.model("st%d" % g)
+		for n in aset.semua(asal):
+			if n is MeshInstance:
+				isi["tanda" if n.name == "Tanda" else "badan"] = n.mesh
+		asal.free()
+		_mesh_gaya[g] = isi
+	var badan := SpatialMaterial.new()
+	badan.flags_unshaded = true
+	badan.albedo_texture = load("res://assets/lt/st%d.jpg" % g)
+	st.luar.badan.mesh = _mesh_gaya[g].badan
+	st.luar.badan.material_override = badan
+	st.luar.tanda.mesh = _mesh_gaya[g].tanda
+	st.badan = badan
+	st.tembok_gaya = aset.json("st%d" % g).tembok
+	_warnai(badan)
+
+# bangunan hasil bake tidak kena cahaya dalam game, jadi diredupkan sendiri saat sore / malam
+func _warnai(m: SpatialMaterial) -> void:
+	var c: Color = aset.redup
+	m.albedo_color = Color.white.linear_interpolate(Color(0.56, 0.62, 0.84), _malam) * c
 
 # Papan nama stasiun di peron. Teksnya dibuat saat jalan (bisa nama apa saja);
 # papan hasil bake dulu saling menimpa sehingga tampil hitam polos.
@@ -473,7 +506,8 @@ func stasiun_dekat(s: float, batas := 70.0) -> int:
 func tembok_stasiun(i: int) -> Array:
 	var st: Dictionary = stasiun[i]
 	var r: Array = st.data.tembok.duplicate()
-	r += PINUS
+	r += TETAP
+	r += st.tembok_gaya
 	if st.buka < 0.65:
 		var p: Dictionary = st.data.pintu
 		r.append([-6.35, -6.2, p.z0, p.z1])
@@ -726,5 +760,9 @@ func _clear(pts: Array, p: Vector2, d: float) -> bool:
 	return true
 
 func set_night(n: float) -> void:
+	_malam = n
+	for st in stasiun:
+		if st.badan != null:
+			_warnai(st.badan)
 	for e in night_mats:
 		e.mat.emission_energy = e.energy * n

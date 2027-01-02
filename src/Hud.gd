@@ -21,12 +21,13 @@ var s := {                          # keadaan dari Main
 	"duduk": false, "kabin": false, "auto": false, "pintu": "", "bisa_duduk": false, "bisa_tidur": false,
 	"pegang": "", "nama": "", "tahan": 0.0, "sah": false, "simpan": false,
 	"next": "-", "dist": 0.0, "limit": 0, "waktu": "PAGI", "fps": 0, "res": 0, "hint": "", "over": false,
-	"penumpang": 1, "kursi": 5, "gerbong": 3, "koin": 0,
+	"penumpang": 1, "kursi": 5, "gerbong": 3, "koin": 0, "obat": false,
 }
 var menu := false                   # menu Pengaturan terbuka (ditangani Menu.gd)
 var tas_buka := false               # panel Inventaris terbuka
 var dagang                          # PanelDagang (diisi Main bersama profil)
 var profil
+var status                          # Health, Haus, Lapar, Stamina (Status.gd)
 var help := false
 var gelap := 0.0                    # layar gelap (tidur)
 var msg := ""
@@ -45,6 +46,7 @@ const HELP := [
 	"Pintu samping: dekati lalu tekan BUKA PINTU untuk turun ke stasiun.",
 	"Kabin: tekan OTOMATIS agar kereta jalan sendiri, atau DUDUK untuk mengemudi manual.",
 	"STOP mematikan kereta (berhenti mulus 10 detik).",
+	"Haus dan Lapar turun pelan, lari memakai Stamina. Makan, minum, atau pakai obat.",
 	"PC: WASD jalan, tahan E angkat, Q taruh, R/L/U putar, F aksi, V kamera.",
 ]
 
@@ -152,9 +154,11 @@ func susun() -> Array:
 		if s.simpan:
 			t.append(_bulat("simpan", dasar + Vector2(-244, -74), 46, "SIMPAN", Color(0.5, 0.3, 0.08, 0.96)))
 		if s.pegang == "makanan":
-			t.append(_kotak("makan", Rect2(dasar + Vector2(-334, -130), Vector2(108, 104)), "MAKAN", "", Color(0.62, 0.38, 0.05, 0.96)))
+			t.append(_kotak("makan", Rect2(dasar + Vector2(-408, -130), Vector2(108, 104)), "MAKAN", "", Color(0.62, 0.38, 0.05, 0.96)))
 		elif s.pegang == "minuman":
-			t.append(_kotak("minum", Rect2(dasar + Vector2(-334, -130), Vector2(108, 104)), "MINUM", "", Color(0.05, 0.36, 0.66, 0.96)))
+			t.append(_kotak("minum", Rect2(dasar + Vector2(-408, -130), Vector2(108, 104)), "MINUM", "", Color(0.05, 0.36, 0.66, 0.96)))
+		elif s.obat:
+			t.append(_kotak("pakai", Rect2(dasar + Vector2(-408, -130), Vector2(108, 104)), "PAKAI", "", Color(0.6, 0.12, 0.16, 0.96)))
 	var y := v.y - 290.0 if s.pegang == "" else v.y - 450.0
 	if s.pintu != "":
 		t.append(_kotak("doors", Rect2(v.x - 232, y, 210, 58), "TUTUP PINTU" if s.pintu == "TUTUP" else "BUKA PINTU", "pintu",
@@ -484,6 +488,55 @@ func _info_kecil() -> void:
 	gaya.teks(self, Vector2(32, 73), fase, 17, Gaya.KUNING)
 	gaya.teks(self, Vector2(32 + gaya.lebar(fase, 17) + 12, 73), "%d %s" % [int(round(sim.kmh())), tr("km/j")], 15, Gaya.REDUP, false)
 
+# kotak status di bawah info (jalan) atau di kanan info (kabin)
+func kotak_status(besar: bool) -> Rect2:
+	return Rect2(442, 62, 236, 108) if besar else Rect2(14, 96, 236, 108)
+
+const STATUS := [
+	["health", "Health", Color(0.92, 0.22, 0.24)],
+	["haus", "Haus", Color(0.25, 0.66, 1.0)],
+	["lapar", "Lapar", Color(0.98, 0.6, 0.16)],
+	["stamina", "Stamina", Color(0.35, 0.85, 0.4)],
+]
+
+func _status(r: Rect2) -> void:
+	gaya.panel(self, r, 14)
+	var kedip := fmod(OS.get_ticks_msec() / 1000.0, 1.0) < 0.5
+	for i in STATUS.size():
+		var id: String = STATUS[i][0]
+		var nilai: float = status.get(id)
+		var warna: Color = STATUS[i][2]
+		var kurang: bool = nilai < status.KURANG or (id == "stamina" and status.lelah)
+		if kurang and kedip:
+			warna = warna.lightened(0.55)
+		var y = r.position.y + 10 + i * 24
+		_lambang(id, Vector2(r.position.x + 20, y + 8), warna)
+		gaya.teks(self, Vector2(r.position.x + 34, y + 13), tr(STATUS[i][1]), 13, Color(1, 0.55, 0.45) if kurang else Color.white)
+		var bar = Rect2(r.position.x + 102, y + 3, 92, 11)
+		gaya.kotak(self, bar, Color(0.02, 0.04, 0.09, 0.95), Color(0.45, 0.6, 0.85, 0.45), 5, 1)
+		if nilai > 0.5:
+			var isi = Rect2(bar.position + Vector2(1, 1), Vector2(max(8.0, floor((bar.size.x - 2) * nilai / status.PENUH)), bar.size.y - 2))
+			gaya.kotak(self, isi, warna, Color(0, 0, 0, 0), 4)
+		gaya.tengah(self, Rect2(r.position.x + 196, y - 1, 36, 18), str(int(ceil(nilai))), 13, Gaya.REDUP)
+
+# lambang kecil digambar langsung: hati, tetes air, apel, petir
+func _lambang(id: String, c: Vector2, w: Color) -> void:
+	match id:
+		"health":
+			draw_circle(c + Vector2(-3, -2), 3.8, w)
+			draw_circle(c + Vector2(3, -2), 3.8, w)
+			draw_colored_polygon(PoolVector2Array([c + Vector2(-6.6, -0.6), c + Vector2(6.6, -0.6), c + Vector2(0, 7)]), w)
+		"haus":
+			draw_circle(c + Vector2(0, 2), 4.8, w)
+			draw_colored_polygon(PoolVector2Array([c + Vector2(0, -7.5), c + Vector2(4.4, 0), c + Vector2(-4.4, 0)]), w)
+		"lapar":
+			draw_circle(c + Vector2(-2.4, 1.5), 4.6, w)
+			draw_circle(c + Vector2(2.4, 1.5), 4.6, w)
+			draw_line(c + Vector2(0, -3), c + Vector2(2.5, -7), w, 2.0)
+		"stamina":
+			draw_colored_polygon(PoolVector2Array([c + Vector2(1.5, -8), c + Vector2(-5, 1.5), c + Vector2(0, 1.5)]), w)
+			draw_colored_polygon(PoolVector2Array([c + Vector2(-1.5, 8), c + Vector2(5, -1.5), c + Vector2(0, -1.5)]), w)
+
 func _joystick(v: Vector2) -> void:
 	var pusat := Vector2(132, v.y - 132)
 	for k in _touch:
@@ -526,6 +579,8 @@ func _draw() -> void:
 			_info_besar()
 		else:
 			_info_kecil()
+		if status != null:
+			_status(kotak_status(besar))
 		gaya.chip_koin(self, Vector2(442 if besar else 378, 14), s.koin)
 		if atur.d.tampil_fps:
 			gaya.tengah(self, Rect2(v.x * 0.5 - 90, 8, 180, 20), "%d FPS  %dp" % [s.fps, s.res], 13, Color(0.75, 1.0, 0.75, 0.85), false)
@@ -569,9 +624,9 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, v), Color(0.01, 0.02, 0.05, 0.62))
 		var rp := Rect2(floor(v.x * 0.5 - 450), floor(v.y * 0.5 - 250), 900, 500)
 		gaya.panel(self, rp, 22)
-		gaya.tengah(self, Rect2(rp.position + Vector2(0, 18), Vector2(rp.size.x, 52)), "LAST TRAIN  v0.8", 36, Gaya.KUNING)
+		gaya.tengah(self, Rect2(rp.position + Vector2(0, 18), Vector2(rp.size.x, 52)), "LAST TRAIN  v0.9", 36, Gaya.KUNING)
 		var y := rp.position.y + 88
 		for t in HELP:
 			gaya.tengah(self, Rect2(rp.position.x + 20, y, rp.size.x - 40, 34), tr(t), 18, Color.white, false)
-			y += 48
+			y += 42
 		gaya.tengah(self, Rect2(rp.position.x, rp.end.y - 62, rp.size.x, 40), tr("Sentuh untuk mulai"), 22, Gaya.KUNING)

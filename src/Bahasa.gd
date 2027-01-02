@@ -223,6 +223,14 @@ const EN := {
 	"Tongkat": "Stick",
 	"Kapak": "Axe",
 	"Pistol": "Pistol",
+	# kondisi pemain
+	"Health": "Health", "Haus": "Thirst", "Lapar": "Hunger", "Stamina": "Stamina",
+	"PAKAI": "USE",
+	"Haus dan Lapar turun pelan, lari memakai Stamina. Makan, minum, atau pakai obat.": "Thirst and Hunger drop slowly, running uses Stamina. Eat, drink or use medicine.",
+	"Memakai %s": "Using %s",
+	"Health masih penuh": "Health is already full",
+	"Kehabisan stamina, jalan dulu": "Out of stamina, walk for a bit",
+	"Lu pingsan. Makan dan minum dulu": "You passed out. Eat and drink first",
 }
 
 const NAMA := {"id": "Indonesia", "en": "English"}

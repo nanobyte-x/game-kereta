@@ -2,12 +2,12 @@
 
 importer="scene"
 type="PackedScene"
-path="res://.import/lt_stasiun.glb-2ea8d5712d2cba9ded3cb99843579e62.scn"
+path="res://.import/st4.glb-6bc4fd74ad1e168388bcf19b4c1cd039.scn"
 
 [deps]
 
-source_file="res://assets/lt/lt_stasiun.glb"
-dest_files=[ "res://.import/lt_stasiun.glb-2ea8d5712d2cba9ded3cb99843579e62.scn" ]
+source_file="res://assets/lt/st4.glb"
+dest_files=[ "res://.import/st4.glb-6bc4fd74ad1e168388bcf19b4c1cd039.scn" ]
 
 [params]
 

@@ -3,11 +3,15 @@
 Game Android (Godot **3.5.2**, GLES2, GDScript). Survival di dunia beku; kereta 3 gerbong jadi rumah berjalan.
 Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 
-## Status (31 Des 2026)
-- Versi **0.8** di `main` (artifact `last-train-apk`), belum diuji pengguna di HP.
+## Status (2 Jan 2027)
+- Versi **0.9** di `main` (artifact `last-train-apk`), belum diuji pengguna di HP.
+- 0.9 (permintaan 1 Jan): 5 gaya stasiun dari gambar desain pengguna (`Desain_stasiun.zip`, tidak disimpan di
+  repo) dan indikator Health/Haus/Lapar/Stamina. Bar penuh = baik. Perban, P3K, dan obat sekarang bisa dipakai
+  (tombol PAKAI). Health habis = pingsan: kereta berhenti, bangun di gerbong kamar, koin tidak berkurang.
+  Angka laju ada di atas `Status.gd` (keputusan sendiri, belum dikonfirmasi pengguna).
 - 0.8 (tahap 4): koin, Toko (Beli & Upgrade), Inventaris + tombol TAS di permainan, 50 nama stasiun,
   8 model barang baru. Keputusan yang diambil ada di akhir `ROADMAP.md`. Belum berefek: senjata, Senter,
-  Baterai, Kompas, Perban, P3K, obat (belum ada sistem status/senjata). Bentuk model roti masih seperti
+  Baterai, Kompas (belum ada sistem senjata/gelap). Bentuk model roti masih seperti
   balok, perlu dirapikan (`perabot.py`, bake ulang ~25 menit).
 - Tahap berikutnya (5): Misi, Pencapaian, Kelas.
 - 0.7 (tahap 3): layar loading (dibuat di Godot, bukan HTML) dan Lobby. Toko/Kelas/Misi/Pencapaian/Inventaris
@@ -24,9 +28,9 @@ Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
   dua papan saling menimpa).
 - Target dari pengguna: **minimal 25-30+ FPS di Ringan, Sedang, dan Tinggi** di HP Android. 0.3 hanya 9-12 FPS;
   0.4 terukur 22-40 FPS di 400-467p (laporan dari HP pengguna).
-- Ada di game: koin/Toko/Inventaris, 3 gerbong (kabin, genset, tempat tinggal), 2 stasiun + minimarket, karakter orang pertama/ketiga,
+- Ada di game: koin/Toko/Inventaris, 3 gerbong (kabin, genset, tempat tinggal), 2 stasiun (5 gaya bergantian) + minimarket, status pemain, karakter orang pertama/ketiga,
   cermin, angkat/putar/taruh barang, Otomatis, Stop 10 detik, Makan/Minum, durasi waktu, ikon.
-- Belum ada: lihat `ROADMAP.md`; juga status lapar/haus/suhu, crafting, rarity loot, badai besar, musuh, tingkat
+- Belum ada: lihat `ROADMAP.md`; juga suhu, crafting, rarity loot, badai besar, musuh, tingkat
   kesulitan, pantulan di kaca jendela dan air.
 
 ## Performa (GLES2)
@@ -35,9 +39,10 @@ Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 - Jangan pakai ProceduralSky (membuat tekstur di CPU tiap warna berubah); pakai `Langit.gd`.
 - 3D digambar di viewport sendiri (`Layar3D.gd`), HUD di resolusi asli. Sisi pendek 540/720/900, turun
   otomatis bila FPS < 30. Posisi 3D ke HUD lewat `layar3d.ke_hud()`.
-- Sisa beban kalau masih kurang: area stasiun (±150 draw), tiap gerbong ±150 draw, barang digambar satu-satu.
+- Sisa beban kalau masih kurang: tiap gerbong ±150 draw, barang digambar satu-satu. Gedung luar stasiun
+  cuma 2 draw call (`Badan` + `Tanda`, satu atlas per gaya).
 - Daerah tanpa salju (toko, atap peron, gerbong) ditulis manual di shader `Salju.gd`; ubah bila tata letak
-  `tools/model/stasiun.py` atau ukuran gerbong berubah.
+  `tools/model/stasiun.py` (toko), `KANOPI` di `stasiun_gaya.py`, atau ukuran gerbong berubah.
 
 ## Aturan dari pengguna
 - Geser layar tidak boleh terbalik. Crosshair "+" tepat di tengah, opacity 30%.
@@ -59,14 +64,21 @@ Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 - Koin, isi tas, dan level upgrade di `user://profil.json` (`Profil.gd`), terpisah dari `simpan.json` sehingga
   tidak ikut terhapus saat perjalanan diulang. Isi & harga Toko di `Dagang.gd`, panelnya `PanelDagang.gd`
   (dipakai Lobby dan permainan). Barang yang dikeluarkan dari tas baru berkurang saat ditaruh/dipakai.
-- Hanya ada 2 bangunan stasiun; `Main._pasang_nama()` mengganti namanya (`Stasiun.gd`) tiap checkpoint.
+- Hanya ada 2 posisi stasiun di dunia; `Main._pasang_nama()` mengganti nama (`Stasiun.gd`) dan gaya
+  (`World.ganti_gaya`, gaya = nomor stasiun % 5) tiap checkpoint. `Main._isi_ulang` mengisi lagi rak toko.
+- Bagian dalam minimarket (`tools/model/stasiun.py` -> `lt_toko*`) sama di semua stasiun; bagian luar dari
+  `tools/model/stasiun_gaya.py` -> `assets/lt/st0..st4` + `tanda.jpg` (semua papan; nama merek karangan).
+  Tabrakan per gaya di `st*.json`, yang sama di semua gaya di `World.TETAP`.
+- Status pemain di `Status.gd` (disimpan di `simpan.json`, kunci `status`).
 - Ikon barang: `tools/ui/buat_ikon_barang.py` (sesudah `perabot.py`; urutan = `Dagang.IKON`).
 - Adegan utama `App.tscn` (`App.gd`): loading, Lobby (`Lobi.gd`, `LobiHud.gd`), permainan (`Main.tscn`).
   Lobby dibuat `tools/model/lobi.py` (3 atlas + `lobi.json` berisi kotak tabrakan dan bangku). Latar loading
   `assets/ui/muat.jpg` = render malam dari game sendiri lalu diolah dengan PIL.
-- `src/` kode game; `test/test_sim.gd`, `test/test_game.gd`, `test/test_lobi.gd`, `test/test_dagang.gd` tes; `.github/workflows/android.yml` build APK.
+- `src/` kode game; `test/test_sim.gd`, `test/test_game.gd`, `test/test_lobi.gd`, `test/test_dagang.gd`,
+  `test/test_status.gd` tes; `.github/workflows/android.yml` build APK.
 - `tools/model/*.py` pembuat model (Blender `bpy`, bake Cycles ke atlas). `CEPAT=1` untuk bake kasar.
-  Urutan: `tekstur.py`, lalu `gerbong_dalam.py [tinggal genset kabin]`, `stasiun.py`, `luar.py`, `perabot.py`,
+  Urutan: `tekstur.py`, lalu `gerbong_dalam.py [tinggal genset kabin]`, `stasiun.py`, `stasiun_gaya.py [0 1 2 3 4]` (±4 menit per
+  gaya di 2 core), `luar.py`, `perabot.py`,
   lalu `tools/atur_impor.py`.
 - `tools/ringankan_karakter.py <glb asli>` memisahkan tekstur karakter. Jangan tanam tekstur di GLB (jadi 60 MB).
 - Koordinat: Blender (x, y maju, z atas) ke Godot (x, z, -y). Lantai 1,25.
@@ -87,6 +99,7 @@ Pengguna berbicara bahasa Indonesia santai (gw/lu). HP uji: RAM 6 GB.
 - Cermin: jangan `render_target_v_flip` bersama frustum offset (mesh terpotong); balik lewat UV.
 - Proses latar (bake) mati bila sesi cloud berhenti; bake `perabot.py` ~25 menit di 2 core, tunggu sampai selesai.
 - Artifact GitHub tidak bisa diunduh dari sesi cloud. Cek paket dengan `--export-pack` lalu `--main-pack`.
+- `godot3-server` crash (SIGILL/SEGV) saat resource mesh dibebaskan; `World` menyimpan mesh tiap gaya.
 - Dua objek bake di tempat yang sama (misalnya dua papan nama) saling menutupi dan tampil hitam.
 - `lib.make_textures()` dilewati bila `tools/model/tex/decal.png` ada. `assets/tex/cat_*.jpg` = hasilnya
   diperkecil ke 512.

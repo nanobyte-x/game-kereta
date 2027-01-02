@@ -53,8 +53,9 @@ func _berkas(jenis: String) -> Array:
 	else:
 		for n in ["kabin", "genset", "tinggal", "toko", "benda"]:
 			r += ["res://assets/lt/%s.glb" % n, "res://assets/lt/%s.jpg" % n]
-		for n in ["lt_lok", "lt_genset", "lt_tinggal", "lt_stasiun"]:
+		for n in ["lt_lok", "lt_genset", "lt_tinggal"]:
 			r.append("res://assets/lt/%s.glb" % n)
+		r.append("res://assets/lt/tanda.jpg")
 	return r
 
 func _bingkai() -> void:

@@ -1,7 +1,7 @@
 # Last Train
 
 Game kereta bertahan hidup di dunia beku tahun 2080, untuk Android (Godot 3.5, GLES2).
-Versi **0.8**: koin, Toko, Inventaris, dan 50 nama stasiun. Rencana berikutnya ada di [ROADMAP.md](ROADMAP.md).
+Versi **0.9**: lima gaya stasiun, serta Health, Haus, Lapar, dan Stamina. Rencana berikutnya ada di [ROADMAP.md](ROADMAP.md).
 
 ## Ambil APK
 1. Buka tab **Actions** di GitHub, pilih jalankan **Build APK** yang paling baru (centang hijau).
@@ -15,6 +15,16 @@ Game terbuka di Lobby. Injak **kotak cahaya** di tengah (atau tekan **Mulai Main
 Di Lobby bisa jalan, lari, lompat, naik tangga, duduk di bangku, belanja di **Toko**, dan melihat
 **Inventaris**. Kelas, Misi, dan Pencapaian baru berupa tempatnya; isinya menyusul. Dari permainan,
 **MENU > Kembali ke Lobby**.
+
+## Bertahan hidup
+- Empat bar di kiri atas: **Health**, **Haus**, **Lapar**, **Stamina**. Penuh berarti aman.
+- Haus habis dalam sekitar 22 menit, Lapar 30 menit; berlari membuatnya turun dua kali lebih cepat.
+- Lari memakai Stamina (sekitar 14 detik), pulih saat jalan atau diam.
+- Makan, minum, atau pakai obat untuk mengisinya. Tidur memulihkan Stamina dan sebagian Health.
+- Lapar atau Haus kosong menggerus Health. Health habis: pingsan, bangun di gerbong kamar.
+
+## Stasiun
+Ada lima gaya bangunan yang bergantian tiap checkpoint. Rak minimarket terisi lagi di stasiun berikutnya.
 
 ## Koin dan Toko
 - Berhenti di stasiun berikutnya memberi koin: 30, lalu naik 1% - 10% tiap checkpoint.
@@ -30,7 +40,7 @@ Di Lobby bisa jalan, lari, lompat, naik tangga, duduk di bangku, belanja di **To
 | Angkat barang | arahkan tanda **+**, tahan tombol tangan 1,5 detik | tahan E |
 | Putar kanan / kiri / atas | tombol KANAN / KIRI / ATAS | R / L / U |
 | Taruh | TARUH | Q |
-| Makan / minum | MAKAN / MINUM (saat memegangnya) | G |
+| Makan / minum / obat | MAKAN / MINUM / PAKAI (saat memegangnya) | G |
 | Buka tas / simpan barang | TAS / SIMPAN | B |
 | Pintu, duduk, tidur | tombol yang muncul saat dekat | F |
 | Kamera orang pertama / ketiga | KAMERA | V |
@@ -46,7 +56,7 @@ Menu **MENU** membuka Pengaturan: tampilan, kontrol, grafis, audio, bahasa, dan 
 Waktu: pagi 4:30, siang 5:35, sore 4:35, malam 5:00. Permainan tersimpan otomatis.
 
 ## Yang belum ada (tahap berikutnya)
-Lapar/haus/suhu, senjata, rarity loot, crafting, badai besar, musuh, tingkat kesulitan,
+Suhu, senjata, rarity loot, crafting, badai besar, musuh, tingkat kesulitan,
 dan pantulan di air (pantulan baru ada di cermin gerbong kamar).
 
 ## Struktur
@@ -58,13 +68,14 @@ dan pantulan di air (pantulan baru ada di cermin gerbong kamar).
 | `src/Main.gd` | Waktu, Otomatis/Stop, checkpoint, simpan, menghubungkan semuanya |
 | `src/Profil.gd`, `src/Dagang.gd`, `src/PanelDagang.gd` | Koin, tas, upgrade; isi dan panel Toko |
 | `src/Stasiun.gd` | 50 nama stasiun dan hadiah koin |
+| `src/Status.gd` | Health, Haus, Lapar, Stamina |
 | `src/Pemain.gd` | Jalan, naik/turun kereta, kamera, karakter, cermin |
 | `src/Pegang.gd`, `src/Barang.gd` | Angkat, putar, taruh, makan/minum, tabrakan barang |
 | `src/Hud.gd`, `src/Menu.gd`, `src/Gaya.gd` | Kontrol sentuh, menu Pengaturan, gaya tampilan |
 | `src/Atur.gd`, `src/Bahasa.gd` | Simpanan pengaturan dan terjemahan |
 | `src/Sfx.gd` | Suara rekaman dan bunyi buatan kode |
 | `src/Sim.gd` | Mesin, traksi, rem udara, kompresor, waspada |
-| `src/Track.gd`, `src/World.gd` | Lintasan 2,2 km, salju, dua bangunan stasiun |
+| `src/Track.gd`, `src/World.gd` | Lintasan 2,2 km, salju, stasiun (lima gaya) |
 | `src/Train.gd`, `src/Aset.gd` | Tiga gerbong dan pemuatan model |
 | `tools/` | Skrip pembuat model (Blender), ikon, dan pengolah audio (tidak masuk APK) |
 

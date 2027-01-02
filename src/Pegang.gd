@@ -5,6 +5,7 @@ const LAMA_ANGKAT := 1.5
 const JANGKAUAN := 2.6
 const F := 1.25
 const Barang := preload("res://src/Barang.gd")
+const Status := preload("res://src/Status.gd")
 
 var barang
 var pemain
@@ -12,6 +13,7 @@ var train
 var world
 var aset
 var sim
+var status               # diisi Main (kondisi pemain)
 
 var pegang = null            # barang yang sedang dipegang
 var asal := {}               # posisi sebelum diangkat (untuk batal)
@@ -244,15 +246,26 @@ func nama() -> String:
 		return aset.benda_info[bidikan.kind].nama
 	return ""
 
-func konsumsi() -> void:
+# obat-obatan yang bisa dipakai (tombol PAKAI)
+func obat() -> bool:
+	return pegang != null and pegang.kind in Status.OBAT
+
+func konsumsi() -> bool:
 	var j := jenis()
-	if not j in ["makanan", "minuman"]:
-		return
-	emit_signal("pesan", tr("Makan %s" if j == "makanan" else "Minum %s") % tr(nama()).to_lower(), false)
-	emit_signal("bunyi", "eat" if j == "makanan" else "drink")
+	if not (j in ["makanan", "minuman"] or obat()):
+		return false
+	if obat() and status != null and pegang.kind != "obat" and status.health >= Status.PENUH - 0.5:
+		emit_signal("pesan", tr("Health masih penuh"), true)
+		return false
+	var kata := "Makan %s" if j == "makanan" else ("Minum %s" if j == "minuman" else "Memakai %s")
+	emit_signal("pesan", tr(kata) % tr(nama()).to_lower(), false)
+	emit_signal("bunyi", "eat" if j == "makanan" else ("drink" if j == "minuman" else "pick"))
+	if status != null:
+		status.pakai(pegang.kind)
 	pegang.node.queue_free()
 	pegang = null
 	dari_tas = false
+	return true
 
 # kembalikan barang yang dipegang ke tempat semula
 func batal() -> void:
